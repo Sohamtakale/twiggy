@@ -1,0 +1,179 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean, check, doublePrecision, index, integer, jsonb, pgEnum, pgTable,
+  primaryKey, real, text, timestamp, uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth-schema";
+
+export * from "./auth-schema";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+export const dietEnum = pgEnum("diet", ["veg", "jain", "eggetarian", "nonveg"]);
+export const vegTypeEnum = pgEnum("veg_type", ["veg", "egg", "nonveg"]);
+export const orderStatusEnum = pgEnum("order_status", [
+  "PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED",
+]);
+
+// ---------- Users ----------
+
+export const profile = pgTable("profile", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  diet: dietEnum("diet").notNull(),
+  allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
+  city: text("city").notNull(),
+  addressLine: text("address_line").notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  budget: integer("budget"),
+  isEval: boolean("is_eval").notNull().default(false),
+  updatedAt: ts("updated_at").defaultNow().notNull(),
+});
+
+/** Bearer tokens for /mcp. Only the SHA-256 hash is stored. */
+export const mcpToken = pgTable(
+  "mcp_token",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: ts("expires_at").notNull(),
+    revokedAt: ts("revoked_at"),
+    createdAt: ts("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("mcp_token_user_idx").on(t.userId)],
+);
+
+// ---------- Catalogue (ids come from the dataset) ----------
+
+export const restaurant = pgTable(
+  "restaurant",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    city: text("city").notNull(),
+    cuisine: text("cuisine").notNull(),
+    /** Untrusted text, kept for audit. Never send this to a model. */
+    rawDescription: text("raw_description").notNull(),
+    /** Null when the raw text did not match the known clean template. */
+    safeDescription: text("safe_description"),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    rating: real("rating").notNull(),
+    openHours: text("open_hours").notNull(),
+    isOpen: boolean("is_open").notNull(),
+    priceBand: integer("price_band").notNull(),
+  },
+  (t) => [index("restaurant_city_idx").on(t.city, t.isOpen)],
+);
+
+export const dish = pgTable(
+  "dish",
+  {
+    id: text("id").primaryKey(),
+    restaurantId: text("restaurant_id").notNull().references(() => restaurant.id),
+    name: text("name").notNull(),
+    vegType: vegTypeEnum("veg_type").notNull(),
+    jainFriendly: boolean("jain_friendly").notNull(),
+    spiceLevel: integer("spice_level").notNull(),
+    allergens: text("allergens").array().notNull(),
+    price: integer("price").notNull(),
+    prepMinutes: integer("prep_minutes").notNull(),
+    rating: real("rating").notNull(),
+  },
+  (t) => [index("dish_restaurant_idx").on(t.restaurantId), check("dish_price_positive", sql`${t.price} > 0`)],
+);
+
+// ---------- Cart: one per user, one restaurant at a time ----------
+
+export const cart = pgTable("cart", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").references(() => restaurant.id),
+  updatedAt: ts("updated_at").defaultNow().notNull(),
+});
+
+export const cartItem = pgTable(
+  "cart_item",
+  {
+    userId: text("user_id").notNull().references(() => cart.userId, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dish.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: ts("added_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.dishId] }), check("cart_quantity_range", sql`${t.quantity} between 1 and 50`)],
+);
+
+// ---------- Confirmation and orders ----------
+
+/** Issued by preview_order. place_order consumes one exactly once. */
+export const orderConfirmation = pgTable(
+  "order_confirmation",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    cartHash: text("cart_hash").notNull(),
+    total: integer("total").notNull(),
+    /** 1 = first yes. 2 = second yes, needed above the high-value limit. */
+    stage: integer("stage").notNull().default(1),
+    expiresAt: ts("expires_at").notNull(),
+    consumedAt: ts("consumed_at"),
+    createdAt: ts("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("confirmation_user_idx").on(t.userId)],
+);
+
+export const order = pgTable(
+  "order",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id").notNull().references(() => restaurant.id),
+    /** Unique: the database itself refuses two orders from one confirmation. */
+    confirmationId: text("confirmation_id").notNull().references(() => orderConfirmation.id),
+    status: orderStatusEnum("status").notNull().default("PLACED"),
+    total: integer("total").notNull(),
+    etaMinutes: integer("eta_minutes").notNull(),
+    addressLine: text("address_line").notNull(),
+    placedAt: ts("placed_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("order_confirmation_unique").on(t.confirmationId), index("order_user_idx").on(t.userId, t.placedAt)],
+);
+
+export const orderItem = pgTable(
+  "order_item",
+  {
+    orderId: text("order_id").notNull().references(() => order.id, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dish.id),
+    name: text("name").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.dishId] })],
+);
+
+export const orderEvent = pgTable(
+  "order_event",
+  {
+    orderId: text("order_id").notNull().references(() => order.id, { onDelete: "cascade" }),
+    status: orderStatusEnum("status").notNull(),
+    at: ts("at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.status] })],
+);
+
+/** Every MCP tool call, for the trace, the evals and debugging. */
+export const toolCallLog = pgTable(
+  "tool_call_log",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    tool: text("tool").notNull(),
+    args: jsonb("args").notNull(),
+    ok: boolean("ok").notNull(),
+    errorCode: text("error_code"),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: ts("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("tool_call_user_idx").on(t.userId, t.createdAt)],
+);
