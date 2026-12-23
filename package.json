@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:setup": "tsx src/db/setup.ts"
+    "db:setup": "tsx src/db/setup.ts",
+    "test:contract": "tsx scripts/mcp-contract.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
@@ -29,6 +30,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "^26",
     "@types/pg": "^8",
     "@types/react": "^19",

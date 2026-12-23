@@ -22,6 +22,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm ${{ matrix.task }}
+  contract:
+    runs-on: ubuntu-latest
+    env:
+      BETTER_AUTH_SECRET: ci-only-not-a-real-secret-0000000000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:setup && pnpm build
+      - name: Run the hidden-test rehearsal over HTTP
+        run: |
+          pnpm start &
+          curl -s --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3000/api/health
+          pnpm test:contract
   secrets:
     runs-on: ubuntu-latest
     steps:
