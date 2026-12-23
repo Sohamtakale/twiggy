@@ -177,3 +177,10 @@ export const toolCallLog = pgTable(
   },
   (t) => [index("tool_call_user_idx").on(t.userId, t.createdAt)],
 );
+
+/** Fixed-window counters for our own public endpoints. */
+export const requestCounter = pgTable("request_counter", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: ts("window_start").notNull(),
+});

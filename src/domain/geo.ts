@@ -8,6 +8,16 @@ export const CITIES = {
 } as const;
 
 export type City = keyof typeof CITIES;
+const CITY_ALIASES: Record<string, City> = {
+  bangalore: "Bengaluru", blr: "Bengaluru", bombay: "Mumbai", "new delhi": "Delhi", madras: "Chennai", poona: "Pune",
+};
+
+/** Accepts any casing and common older names. Returns null for cities Twiggy does not serve. */
+export function parseCity(input: string): City | null {
+  const name = input.trim().toLowerCase();
+  return (Object.keys(CITIES) as City[]).find((c) => c.toLowerCase() === name) ?? CITY_ALIASES[name] ?? null;
+}
+
 export type Point = { lat: number; lng: number };
 
 const ROAD_FACTOR = 1.3; // roads are longer than a straight line

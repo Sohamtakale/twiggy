@@ -8,6 +8,13 @@
       "when": 1797954975097,
       "tag": "0000_massive_purifiers",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797962887991,
+      "tag": "0001_wild_puppet_master",
+      "breakpoints": true
     }
   ]
 }
