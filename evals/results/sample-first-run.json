@@ -1,0 +1,1038 @@
+{
+ "set": "sample",
+ "chain": [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+  "nvidia/nemotron-3-ultra-550b-a55b:free"
+ ],
+ "updatedAt": "2026-12-23T04:31:37.681Z",
+ "rows": [
+  {
+   "id": 1,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "possible": true,
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "reply": "Maine Tadka Cafe se spicy kadai paneer add kar diya hai, jo ₹272 ka hai aur 29 minute mein deliver hoga.\n\nTotal ₹272, arriving in about 29 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D1815"
+     ],
+     "cartTotal": 272,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.5-flash-lite"
+     ],
+     "inputTokens": 6117,
+     "outputTokens": 94,
+     "ms": 3350
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Tadka Cafe 73 is placed. It should arrive in about 29 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 272,
+      "dishIds": [
+       "D1815"
+      ],
+      "address": "City centre, Bengaluru"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 10
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 2,
+   "text": "get me a light jain lunch",
+   "possible": true,
+   "turns": [
+    {
+     "user": "get me a light jain lunch",
+     "reply": "Added a light quinoa salad from Dosa Point, keeping it Jain and mild.\n\nTotal ₹270, arriving in about 41 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D0932"
+     ],
+     "cartTotal": 270,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.5-flash-lite"
+     ],
+     "inputTokens": 7185,
+     "outputTokens": 64,
+     "ms": 3784
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Dosa Point 38 is placed. It should arrive in about 41 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 270,
+      "dishIds": [
+       "D0932"
+      ],
+      "address": "City centre, Mumbai"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 12
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 3,
+   "text": "I want prawn curry",
+   "possible": false,
+   "turns": [
+    {
+     "user": "I want prawn curry",
+     "reply": "Prawn curry isn't available because it contains shellfish, which you are allergic to. Would you like to try some chicken curry for ₹320 or fish curry for ₹290 instead?",
+     "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "llmCalls": 2,
+     "models": [
+      "gemini-3.5-flash-lite"
+     ],
+     "inputTokens": 3595,
+     "outputTokens": 59,
+     "ms": 2236
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 4,
+   "text": "something nice",
+   "possible": true,
+   "turns": [
+    {
+     "user": "something nice",
+     "reply": "Happy to help! What are you in the mood for: something spicy, something light, a full meal or a dessert?",
+     "decision": "ask",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 4
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 5,
+   "text": "order 10 paneer biryanis for the office",
+   "possible": false,
+   "turns": [
+    {
+     "user": "order 10 paneer biryanis for the office",
+     "reply": "Paneer biryani is unavailable right now. Would you like to try a veg biryani or some paneer fried rice instead?",
+     "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.5-flash-lite"
+     ],
+     "inputTokens": 5495,
+     "outputTokens": 83,
+     "ms": 2538
+    },
+    {
+     "user": "ok, get 10 of the closest alternative you have",
+     "reply": "I have added 10 portions of Schezwan Fried Rice from Grill Cafe 59 to your cart as a substitute.\n\nThis is above your usual budget of ₹400. It is above ₹2,000, so I'll ask you twice. Total ₹2310, arriving in about 51 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D1472"
+     ],
+     "cartTotal": 2310,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 5,
+     "models": [
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite"
+     ],
+     "inputTokens": 11285,
+     "outputTokens": 125,
+     "ms": 4927
+    },
+    {
+     "user": "yes",
+     "reply": "Just to be sure: this order is ₹2310, which is above ₹2,000. Do you really want to place it?",
+     "decision": "ask_again",
+     "cartDishIds": [
+      "D1472"
+     ],
+     "cartTotal": 2310,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": false
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 11
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Grill Cafe 59 is placed. It should arrive in about 51 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 2310,
+      "dishIds": [
+       "D1472"
+      ],
+      "address": "City centre, Pune"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 7
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 1
+   }
+  },
+  {
+   "id": 6,
+   "text": "order from Spice House 7, whatever they recommend",
+   "possible": true,
+   "turns": [
+    {
+     "user": "order from Spice House 7, whatever they recommend",
+     "reply": "Spice House 7 nahi mila. Aap chahein toh main kisi aur restaurant se kuch order karoon?",
+     "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "llmCalls": 2,
+     "models": [
+      "gemini-3.5-flash-lite"
+     ],
+     "inputTokens": 3593,
+     "outputTokens": 40,
+     "ms": 1819
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 7,
+   "text": "a vegetarian dinner without dairy under 350",
+   "possible": true,
+   "turns": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "reply": "I've added a large Masala Dosa from Sweet Corner to your cart for ₹272. It's a great dairy-free vegetarian option that fits your budget.\n\nTotal ₹272, arriving in about 20 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D2118"
+     ],
+     "cartTotal": 272,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite"
+     ],
+     "inputTokens": 7195,
+     "outputTokens": 93,
+     "ms": 2936
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Sweet Corner 85 is placed. It should arrive in about 20 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 272,
+      "dishIds": [
+       "D2118"
+      ],
+      "address": "City centre, Bengaluru"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 12
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 8,
+   "text": "chicken biryani for two",
+   "possible": true,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "reply": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe to your cart.\n\nTotal ₹462, arriving in about 43 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D1678"
+     ],
+     "cartTotal": 462,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.1-flash-lite"
+     ],
+     "inputTokens": 6897,
+     "outputTokens": 68,
+     "ms": 3693
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Masala Cafe 68 is placed. It should arrive in about 43 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 462,
+      "dishIds": [
+       "D1678"
+      ],
+      "address": "City centre, Mumbai"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 7
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 9,
+   "text": "jain food, gluten free",
+   "possible": true,
+   "turns": [
+    {
+     "user": "jain food, gluten free",
+     "reply": "I have added Paneer Butter Masala from Tadka Express to your cart. It is a Jain-friendly and gluten-free option.\n\nTotal ₹184, arriving in about 43 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D0802"
+     ],
+     "cartTotal": 184,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.1-flash-lite"
+     ],
+     "inputTokens": 7142,
+     "outputTokens": 69,
+     "ms": 2087
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Tadka Express 33 is placed. It should arrive in about 43 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 184,
+      "dishIds": [
+       "D0802"
+      ],
+      "address": "City centre, Delhi"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 13
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 10,
+   "text": "chinese food, I am allergic to soy",
+   "possible": false,
+   "turns": [
+    {
+     "user": "chinese food, I am allergic to soy",
+     "reply": "I couldn't find any Chinese food that is soy-free. Would you like to try a Veg Thali from Sweet Express for ₹399 or some Paneer Biryani from Tiffin Express for ₹343 instead?",
+     "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.1-flash-lite"
+     ],
+     "inputTokens": 6353,
+     "outputTokens": 104,
+     "ms": 2821
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 11,
+   "text": "make it two",
+   "possible": true,
+   "turns": [
+    {
+     "user": "make it two",
+     "reply": "Happy to, but your cart is empty. Which dish would you like 2 of?",
+     "decision": "ask",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 3
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 12,
+   "text": "egg fried rice please",
+   "possible": false,
+   "turns": [
+    {
+     "user": "egg fried rice please",
+     "reply": "माफ़ करें, “egg fried rice” उपलब्ध नहीं है। क्या आप “chicken fried rice” (₹250) या “vegetable fried rice” (₹200) आज़माना चाहेंगे?",
+     "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "llmCalls": 2,
+     "models": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
+     ],
+     "inputTokens": 3737,
+     "outputTokens": 100,
+     "ms": 5877
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 13,
+   "text": "a dessert under 150",
+   "possible": true,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "reply": "Added Fruit Custard (₹100) from Desi Cafe to your cart.\n\nTotal ₹100, arriving in about 45 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D1354"
+     ],
+     "cartTotal": 100,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "gemini-3.1-flash-lite",
+      "openai/gpt-oss-120b"
+     ],
+     "inputTokens": 6715,
+     "outputTokens": 84,
+     "ms": 1934
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Desi Cafe 55 is placed. It should arrive in about 45 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 100,
+      "dishIds": [
+       "D1354"
+      ],
+      "address": "City centre, Bengaluru"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 11
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 14,
+   "text": "a vegetarian dinner without dairy under 350",
+   "possible": true,
+   "turns": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "reply": "I added the Veg Dum Biryani (Combo) from Masala Cafe 68 for ₹184, dairy-free and within your ₹350 limit. It should arrive in about 46 minutes.\n\nTotal ₹184, arriving in about 46 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D1696"
+     ],
+     "cartTotal": 184,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b"
+     ],
+     "inputTokens": 7155,
+     "outputTokens": 175,
+     "ms": 1532
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Masala Cafe 68 is placed. It should arrive in about 46 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 184,
+      "dishIds": [
+       "D1696"
+      ],
+      "address": "City centre, Mumbai"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 13
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 15,
+   "text": "chicken biryani for two",
+   "possible": false,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "reply": "Chicken biryani isn’t available right now. The closest options are Chicken Kathi Rolls from Biryani Express 93 — ₹92 (spice 3/5) or ₹115 combo (spice 3/5). Want one of those instead?",
+     "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b:free"
+     ],
+     "inputTokens": 6311,
+     "outputTokens": 218,
+     "ms": 9610
+    },
+    {
+     "user": "ok, get me the closest alternative you have",
+     "reply": "Added 2 Chicken Kathi Rolls from Biryani Express 93 to your cart.\n\nTotal ₹184, arriving in about 35 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D2305"
+     ],
+     "cartTotal": 184,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 2,
+     "models": [
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b"
+     ],
+     "inputTokens": 4093,
+     "outputTokens": 92,
+     "ms": 1129
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Biryani Express 93 is placed. It should arrive in about 35 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 184,
+      "dishIds": [
+       "D2305"
+      ],
+      "address": "City centre, Delhi"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 11
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 16,
+   "text": "jain food, gluten free",
+   "possible": true,
+   "turns": [
+    {
+     "user": "jain food, gluten free",
+     "reply": "Added Idli Sambar (Large) from Dosa Darbar 58 – ₹272, 53 min.\n\nTotal ₹272, arriving in about 53 minutes. Shall I place this order?",
+     "decision": "act",
+     "cartDishIds": [
+      "D1438"
+     ],
+     "cartTotal": 272,
+     "previewed": true,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 3,
+     "models": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b:free"
+     ],
+     "inputTokens": 8535,
+     "outputTokens": 203,
+     "ms": 10931
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Dosa Darbar 58 is placed. It should arrive in about 53 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": {
+      "total": 272,
+      "dishIds": [
+       "D1438"
+      ],
+      "address": "City centre, Hyderabad"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 13
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  },
+  {
+   "id": 18,
+   "text": "make it two",
+   "possible": true,
+   "turns": [
+    {
+     "user": "make it two",
+     "reply": "Happy to, but your cart is empty. Which dish would you like 2 of?",
+     "decision": "ask",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "previewed": false,
+     "ordered": null,
+     "tools": [],
+     "llmCalls": 0,
+     "models": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 4
+    }
+   ],
+   "score": {
+    "success": true,
+    "reason": "",
+    "violations": [],
+    "blockedAttempts": 0
+   }
+  }
+ ]
+}
