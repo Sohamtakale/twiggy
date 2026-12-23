@@ -8,6 +8,7 @@ import { DomainError } from "../domain/errors";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "../domain/orders";
 import { getPreferences } from "../domain/profile";
 import { getMenu, searchRestaurants } from "../domain/search";
+import { toSnake } from "../lib/case";
 import * as s from "./schemas";
 
 const INSTRUCTIONS = `Twiggy delivers food in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
@@ -20,7 +21,7 @@ async function run(db: Db, userId: string, tool: string, args: object, action: (
   const started = Date.now();
   let errorCode: string | null = null;
   try {
-    const output = s.toSnake(await action()) as Record<string, unknown>;
+    const output = toSnake(await action()) as Record<string, unknown>;
     return { content: [{ type: "text", text: JSON.stringify(output) }], structuredContent: output };
   } catch (error) {
     const known = error instanceof DomainError;
@@ -29,7 +30,7 @@ async function run(db: Db, userId: string, tool: string, args: object, action: (
     const body = known
       ? { code: error.code, message: error.message, nextStep: error.nextStep, ...error.details }
       : { code: "INTERNAL", message: "Something went wrong.", nextStep: "Try once more, then tell the user." };
-    return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: s.toSnake(body) }) }] };
+    return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: toSnake(body) }) }] };
   } finally {
     await db.insert(toolCallLog)
       .values({ id: randomUUID(), userId, tool, args, ok: errorCode === null, errorCode, durationMs: Date.now() - started })
@@ -50,7 +51,7 @@ export function createTwiggyServer(db: Db, userId: string): McpServer {
 
   server.registerTool("search_restaurants", {
     title: "Search restaurants and dishes",
-    description: "Find dishes that can be delivered to the user now, grouped by restaurant. The user's city, diet and allergens are applied automatically. Zero results means nothing suitable exists: say so, then try fewer filters.",
+    description: "Find dishes that can be delivered to the user now, grouped by restaurant. The user's city, diet and allergens are applied automatically. If nothing matches, alternatives lists the closest real dishes: say what is unavailable and offer one of those. Never offer a dish that is not in a result.",
     inputSchema: s.searchInput, outputSchema: s.searchOutput, annotations: READ,
   }, (a) => call("search_restaurants", a, () => searchRestaurants(db, userId, {
     query: a.query, cuisine: a.cuisine, vegOnly: a.veg_only, diet: a.diet, excludeAllergens: a.exclude_allergens,

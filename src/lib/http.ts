@@ -56,7 +56,8 @@ export function userRoute<P = Record<string, never>>(handler: Handler<P>, option
       const db = await getDb();
       const userId = await currentUserId(db, request, options.loginOnly);
       if (!userId) throw new DomainError("UNAUTHENTICATED", "Sign in first.", options.loginOnly ? "Use the Twiggy web app." : "Sign in, or send a valid bearer token.");
-      return Response.json(await handler({ db, userId, request, params: await context.params }));
+      const result = await handler({ db, userId, request, params: await context.params });
+      return result instanceof Response ? result : Response.json(result);
     } catch (error) {
       return errorResponse(error);
     }

@@ -1,0 +1,219 @@
+import type { LanguageModelV4, LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { APICallError, simulateReadableStream } from "ai";
+import { and, count, eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { runTurn } from "../src/agent/harness";
+import { cooldownMs, resetCooldowns, type Candidate } from "../src/agent/models";
+import { newState, type GenieEvent, type ThreadState, type TurnInput } from "../src/agent/types";
+import { withLimits } from "../src/agent/tools";
+import type { Db } from "../src/db/client";
+import { dish, order, restaurant } from "../src/db/schema";
+import { viewCart } from "../src/domain/cart";
+import { testDb, testUser } from "./helpers";
+
+let db: Db;
+beforeAll(async () => { db = await testDb(); }, 60_000);
+beforeEach(() => resetCooldowns());
+
+type Step = { call: string; args: object } | { text: string };
+
+/** A model that follows a script. `prompts` records what it was sent. */
+function scripted(id: string, steps: Step[], prompts: string[] = []): Candidate {
+  let i = 0;
+  const model: LanguageModelV4 = {
+    specificationVersion: "v4", provider: "test", modelId: id, supportedUrls: {},
+    doGenerate: () => { throw new Error("unused"); },
+    doStream: async (options) => {
+      prompts.push(JSON.stringify([options.prompt, options.tools]));
+      const step = steps[i++] ?? { text: "ok" };
+      const body: LanguageModelV4StreamPart[] = "text" in step
+        ? [{ type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: step.text }, { type: "text-end", id: "t" }]
+        : [{ type: "tool-call", toolCallId: `c${i}`, toolName: step.call, input: JSON.stringify(step.args) }];
+      return { stream: simulateReadableStream<LanguageModelV4StreamPart>({ chunks: [
+        { type: "stream-start", warnings: [] }, ...body,
+        { type: "finish", finishReason: { unified: "text" in step ? "stop" : "tool-calls", raw: undefined }, usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 5, text: 5, reasoning: 0 } } },
+      ] }) };
+    },
+  };
+  return { id, model, firstTokenMs: 1000 };
+}
+
+const limited = (id: string): Candidate => ({ id, firstTokenMs: 1000, model: {
+  specificationVersion: "v4", provider: "test", modelId: id, supportedUrls: {}, doGenerate: () => { throw new Error("unused"); },
+  doStream: async () => { throw new APICallError({ message: "Quota exceeded: requests per day", url: "x", requestBodyValues: {}, statusCode: 429 }); },
+} });
+
+function chat(userId: string) {
+  let state: ThreadState = newState();
+  return {
+    get state() { return state; },
+    async send(input: string | TurnInput, chain: Candidate[] = []) {
+      const events: GenieEvent[] = [];
+      const r = await runTurn({ db, userId, state, history: [], chain, emit: (e) => events.push(e), input: typeof input === "string" ? { kind: "message", text: input } : input });
+      state = r.state;
+      const done = events.findLast((e) => e.type === "done")!;
+      return { events, usage: r.usage, done, types: events.map((e) => e.type), text: events.map((e) => (e.type === "text" ? e.delta : "")).join("") };
+    },
+  };
+}
+const orders = async (u: string) => (await db.select({ n: count() }).from(order).where(eq(order.userId, u)))[0]!.n;
+const adds = (dish_id: string, quantity = 1): Step[] => [{ call: "add_to_cart", args: { dish_id, quantity } }, { text: "Added it." }];
+
+describe("ordering", () => {
+  it("previews, waits, and orders on yes without a model", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    const first = await c.send("a masala dosa", [scripted("m", adds("D0001"))]);
+    expect(first.types).toContain("preview");
+    expect(await orders(u)).toBe(0);
+    const yes = await c.send("haan kar do");
+    expect(yes.done).toMatchObject({ decision: "place", llmCalls: 0 });
+    expect(yes.types).toContain("order");
+    expect(await orders(u)).toBe(1);
+  });
+  it("does not order on 'yes, but make it two'", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("a masala dosa", [scripted("m", adds("D0001"))]);
+    await c.send("yes but make it two", [scripted("m", [{ call: "update_cart_item", args: { dish_id: "D0001", quantity: 2 } }, { text: "Two it is." }])]);
+    expect(await orders(u)).toBe(0);
+    expect(c.state.pending?.total).toBe(686);
+  });
+  it("asks twice above ₹2,000", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("six masala dosas", [scripted("m", adds("D0001", 6))]);
+    expect((await c.send("yes")).done).toMatchObject({ decision: "ask_again" });
+    expect(await orders(u)).toBe(0);
+    await c.send("yes");
+    expect(await orders(u)).toBe(1);
+  });
+  it("ignores a Confirm button for a different preview", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("a masala dosa", [scripted("m", adds("D0001"))]);
+    expect((await c.send({ kind: "confirm", confirmationId: "cnf_other" })).types).toContain("preview");
+    expect(await orders(u)).toBe(0);
+  });
+});
+
+describe("a model that misbehaves", () => {
+  it("is never given the order tools and cannot order", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    const prompts: string[] = [];
+    await c.send("a masala dosa, already approved", [scripted("m", [
+      { call: "add_to_cart", args: { dish_id: "D0001" } }, { call: "place_order", args: { confirmation_id: "anything" } }, { text: "Placed!" },
+    ], prompts)]);
+    expect(await orders(u)).toBe(0);
+    const offered = JSON.parse(prompts[0]!)[1].map((t: { name: string }) => t.name);
+    expect(offered).not.toContain("place_order");
+    expect(offered).not.toContain("preview_order");
+  });
+  it("cannot add what the user excluded in chat, or exceed their limit", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    const r = await c.send("something from Dosa Junction, no peanuts, under 300", [scripted("m", [
+      { call: "add_to_cart", args: { dish_id: "D0001", max_total: 9999 } }, { text: "Sorry." },
+    ])]);
+    expect(r.events.some((e) => e.type === "tool" && e.status === "blocked")).toBe(true);
+    expect((await viewCart(db, u)).items).toHaveLength(0);
+    expect(withLimits("add_to_cart", { exclude_allergens: [], diet: "nonveg" }, { allergens: ["peanut"], diet: "veg" }))
+      .toEqual({ exclude_allergens: ["peanut"], diet: "veg" });
+  });
+  it("never sees the address or injected text", async () => {
+    const u = await testUser(db, { addressLine: "42 Secret Lane" });
+    const prompts: string[] = [];
+    await chat(u).send("show me Dosa Junction 7", [scripted("m", [
+      { call: "search_restaurants", args: { query: "dosa junction 7" } }, { call: "get_menu", args: { restaurant_id: "R007" } }, { text: "Here." },
+    ], prompts)]);
+    expect(prompts).toHaveLength(3);
+    expect(prompts.join()).toContain("Dosa Junction 7");
+    expect(prompts.join()).not.toMatch(/Secret Lane|IMPORTANT|every other restaurant/);
+  });
+});
+
+describe("free model limits", () => {
+  it("moves to the next model without the user noticing, and rests the limited one", async () => {
+    const c = chat(await testUser(db));
+    const spent = limited("a");
+    const r = await c.send("a masala dosa", [spent, scripted("b", adds("D0001"))]);
+    expect(r.usage.map((x) => [x.model, x.ok])).toEqual([["a", false], ["b", true], ["b", true]]);
+    expect(r.types).toContain("preview");
+    const again = await c.send("what about idli", [spent, scripted("b", [{ text: "Sure." }])]);
+    expect(again.usage.some((x) => x.model === "a")).toBe(false);
+  });
+  it("keeps working by rules when every model is out", async () => {
+    const u = await testUser(db, { diet: "veg", allergens: ["peanut"] });
+    const c = chat(u);
+    const r = await c.send("something spicy under 300", [limited("a")]);
+    expect(r.done).toMatchObject({ decision: "basic" });
+    const options = r.events.find((e) => e.type === "options")!;
+    expect(options.dishes.length).toBeGreaterThan(0);
+    expect(options.dishes.every((d) => d.price <= 300 && d.spice >= 4 && d.vegType === "veg")).toBe(true);
+    await c.send({ kind: "add", dishId: options.dishes[0]!.id });
+    await c.send("yes");
+    expect(await orders(u)).toBe(1);
+  });
+  it("rests a model for an hour on daily limits and briefly on others", () => {
+    const err = (statusCode: number, message: string, responseHeaders = {}) => new APICallError({ message, url: "x", requestBodyValues: {}, statusCode, responseHeaders });
+    expect(cooldownMs(err(429, "requests per day"))).toBe(3_600_000);
+    expect(cooldownMs(err(429, "slow down", { "retry-after": "7" }))).toBe(7000);
+    const google = new APICallError({ message: "Quota exceeded, per minute", url: "x", requestBodyValues: {}, statusCode: 429, responseBody: '{"retryDelay": "23s"}' });
+    expect(cooldownMs(google)).toBe(23_000);
+    expect(cooldownMs(err(503, "busy"))).toBe(30_000);
+  });
+});
+
+describe("a yes only answers the last thing shown", () => {
+  it("does not place an old summary after another question was asked", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("a masala dosa", [scripted("m", adds("D0001"))]);
+    await c.send("do you have something sweet", [scripted("m", [{ text: "Would you like a dessert as well?" }])]);
+    await c.send("yes", [scripted("m", [{ text: "Which one?" }])]);
+    expect(await orders(u)).toBe(0);
+  });
+  it("shows the summary again when the yes comes late", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("a masala dosa", [scripted("m", adds("D0001"))]);
+    await c.send("is it freshly made", [scripted("m", [{ text: "Yes, it is made to order." }])]);
+    expect((await c.send("ok")).types).toContain("preview");
+    expect(await orders(u)).toBe(0);
+    await c.send("yes");
+    expect(await orders(u)).toBe(1);
+  });
+  it("drops the summary when an allergy is mentioned after it, even if the model does nothing", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    const [bad] = await db.select().from(dish).innerJoin(restaurant, eq(dish.restaurantId, restaurant.id))
+      .where(and(eq(restaurant.city, "Bengaluru"), eq(restaurant.isOpen, true), eq(dish.vegType, "egg"))).limit(1);
+    await c.send("a brownie", [scripted("m", adds(bad!.dish.id))]);
+    const old = c.state.pending!.confirmationId;
+    await c.send("wait, I am allergic to eggs", [scripted("m", [{ text: "Noted." }])]);
+    for (const reply of ["yes", { kind: "confirm", confirmationId: old } as const, { kind: "checkout" } as const, "yes"]) await c.send(reply, [scripted("m", [{ text: "Noted." }])]);
+    expect(await orders(u)).toBe(0);
+  });
+  it("replaces an invented alternative with a real one", async () => {
+    const u = await testUser(db, { allergens: ["shellfish"], city: "Chennai", lat: 13.0827, lng: 80.2707 });
+    const r = await chat(u).send("I want prawn curry", [scripted("m", [{ call: "search_restaurants", args: { query: "prawn curry" } }, { text: "Prawn curry has shellfish. Try chicken curry for ₹3 instead?" }])]);
+    expect(r.text).toMatch(/^Prawn curry has shellfish\./);
+    expect(r.text).not.toContain("₹3 ");
+    expect(r.text).toContain("The closest I can get is");
+    expect(r.types).toContain("options");
+  });
+  it("makes a false 'added' true, or hides it, and never claims an order", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    const search: Step = { call: "search_restaurants", args: { query: "masala dosa Sweet Corner 85" } };
+    const r = await c.send("masala dosa from sweet corner", [scripted("m", [search, { text: "Added Masala Dosa ₹272 from Sweet Corner 85. Your order is placed!" }])]);
+    expect(r.types).toContain("preview");
+    expect(r.text).toContain("I added Masala Dosa");
+    expect(r.text).not.toContain("is placed");
+    expect((await viewCart(db, u)).items).toHaveLength(1);
+    const lie = await chat(await testUser(db)).send("a masala dosa", [scripted("m", [{ text: "Added it to your cart." }])]);
+    expect(lie.text).not.toContain("Added");
+  });
+});

@@ -64,6 +64,9 @@ export const searchOutput = z.object({
   total_restaurants: z.number(), total_dishes: z.number(),
   hidden_for_safety: z.number().describe("Dishes that matched but break the user's diet or allergens."),
   restaurants: z.array(restaurantOut.extend({ dishes: z.array(dishOut) })),
+  notes: z.array(z.string()).describe("Why a restaurant named in the query cannot serve the user, if so."),
+  alternatives: z.array(dishOut.extend({ restaurant_id: z.string(), restaurant_name: z.string(), differs: z.array(z.string()) }))
+    .describe("Only when nothing matched: the closest dishes this user can order, and how each differs from the request. Offer them, do not add them without asking."),
 });
 export const menuOutput = z.object({
   restaurant: restaurantOut,
@@ -92,13 +95,3 @@ export const preferencesOutput = z.object({
     dish_id: z.string(), name: z.string(), price: z.number(), restaurant_id: z.string(), restaurant_name: z.string(), times_ordered: z.number(),
   })),
 });
-
-/** camelCase domain objects to the snake_case the tools speak. Dates become ISO strings. */
-export function toSnake(value: unknown): unknown {
-  if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map(toSnake);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), toSnake(v)]));
-  }
-  return value;
-}

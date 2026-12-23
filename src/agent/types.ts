@@ -1,0 +1,53 @@
+import type { z } from "zod";
+import type { Diet } from "../domain/constraints";
+import type { Lang } from "./phrases";
+import type { cartOutput, orderOutput, previewOutput, searchOutput } from "../mcp/schemas";
+
+export type Cart = z.infer<typeof cartOutput>;
+export type Preview = z.infer<typeof previewOutput>;
+export type OrderInfo = z.infer<typeof orderOutput>;
+export type SearchResult = z.infer<typeof searchOutput>;
+
+export type DishCard = {
+  id: string; name: string; price: number; spice: number; eta: number; rating: number;
+  vegType: "veg" | "egg" | "nonveg"; restaurant: string;
+};
+
+/** Limits the user stated in this conversation. Once an order is placed, only the allergens stay. */
+export type Limits = { maxTotal?: number; allergens: string[]; diet?: Diet; maxEtaMinutes?: number };
+
+export type ThreadState = {
+  turn: number;
+  limits: Limits;
+  /** Dishes last shown, so "the second one" can be understood. */
+  shown: DishCard[];
+  /** Waiting for a yes. `turn` is when the user was shown it: only the very next message can accept it. */
+  pending: { confirmationId: string; total: number; turn: number; secondStep: boolean } | null;
+  activeOrderId: string | null;
+  justAsked: boolean;
+  /** The language the user last wrote in. */
+  lang: Lang;
+};
+
+export const newState = (): ThreadState => ({
+  turn: 0, limits: { allergens: [] }, shown: [], pending: null, activeOrderId: null, justAsked: false, lang: "en",
+});
+
+export type ToolEvent = { type: "tool"; id: string; name: string; label: string; status: "running" | "ok" | "blocked"; result?: string; ms?: number };
+
+/** What the browser receives while a turn runs. */
+export type GenieEvent =
+  | { type: "text"; delta: string }
+  | ToolEvent
+  | { type: "options"; dishes: DishCard[] }
+  | { type: "suggestions"; items: string[] }
+  | { type: "cart"; cart: Cart }
+  | { type: "preview"; preview: Preview; secondStep: boolean }
+  | { type: "order"; order: OrderInfo }
+  | { type: "done"; decision: string; models: string[]; llmCalls: number; inputTokens: number; outputTokens: number; ms: number };
+
+export type TurnInput =
+  | { kind: "message"; text: string }
+  | { kind: "confirm"; confirmationId: string }
+  | { kind: "add"; dishId: string }
+  | { kind: "checkout" };

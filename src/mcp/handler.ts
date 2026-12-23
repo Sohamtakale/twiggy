@@ -1,4 +1,4 @@
-import { createMcpHandler } from "@modelcontextprotocol/server";
+import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
 import type { Db } from "../db/client";
 import { verifyToken } from "../domain/tokens";
 import { bearerToken } from "../lib/http";
@@ -17,6 +17,11 @@ function withCors(response: Response): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
+/** Serves one MCP request as a user who has already been authenticated. */
+export function serveMcp(db: Db, userId: string, request: Request, authInfo?: AuthInfo): Promise<Response> {
+  return createMcpHandler(() => createTwiggyServer(db, userId)).fetch(request, { authInfo });
+}
+
 /** Authenticates the bearer token, then serves the request as that user. */
 export async function handleMcp(db: Db, request: Request): Promise<Response> {
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
@@ -28,8 +33,7 @@ export async function handleMcp(db: Db, request: Request): Promise<Response> {
       { status: 401, headers: { "WWW-Authenticate": `Bearer realm="twiggy"${token ? ', error="invalid_token"' : ""}` } },
     ));
   }
-  const handler = createMcpHandler(() => createTwiggyServer(db, identity.userId));
-  return withCors(await handler.fetch(request, {
-    authInfo: { token, clientId: identity.id, scopes: [], expiresAt: Math.floor(identity.expiresAt.getTime() / 1000) },
+  return withCors(await serveMcp(db, identity.userId, request, {
+    token, clientId: identity.id, scopes: [], expiresAt: Math.floor(identity.expiresAt.getTime() / 1000),
   }));
 }

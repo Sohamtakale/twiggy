@@ -73,6 +73,8 @@ export async function createEvalUser(db: Db, input: z.infer<typeof evalProfileIn
   return id;
 }
 
+export type Preferences = Awaited<ReturnType<typeof getPreferences>>;
+
 /** Profile plus the dishes ordered most, leaving out anything no longer allowed or available. */
 export async function getPreferences(db: Db, userId: string) {
   const p = await requireProfile(db, userId);

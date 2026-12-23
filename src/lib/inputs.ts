@@ -23,3 +23,12 @@ export const addBody = limitsBody.extend({
 export const updateBody = limitsBody.extend({ dishId: z.string(), quantity: z.number().int() });
 export const placeBody = z.object({ confirmationId: z.string() });
 export const tokenBody = z.object({ label: z.string().trim().min(1).max(60).default("MCP client") });
+export const chatBody = z.object({
+  threadId: z.uuid().optional(),
+  input: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("message"), text: z.string().trim().min(1).max(500) }),
+    z.object({ kind: z.literal("confirm"), confirmationId: z.string().max(60) }),
+    z.object({ kind: z.literal("add"), dishId: z.string().max(12) }),
+    z.object({ kind: z.literal("checkout") }),
+  ]),
+});

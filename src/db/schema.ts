@@ -184,3 +184,51 @@ export const requestCounter = pgTable("request_counter", {
   count: integer("count").notNull(),
   windowStart: ts("window_start").notNull(),
 });
+
+// ---------- Genie chat ----------
+
+export const chatThread = pgTable(
+  "chat_thread",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** What Genie remembers between turns: limits, dishes shown, pending preview. */
+    state: jsonb("state").notNull(),
+    createdAt: ts("created_at").defaultNow().notNull(),
+    updatedAt: ts("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("chat_thread_user_idx").on(t.userId, t.updatedAt)],
+);
+
+export const chatMessage = pgTable(
+  "chat_message",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id").notNull().references(() => chatThread.id, { onDelete: "cascade" }),
+    turn: integer("turn").notNull(),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    text: text("text").notNull(),
+    /** Cards and tool calls, so the chat can be redrawn after a reload. */
+    events: jsonb("events").notNull(),
+    createdAt: ts("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("chat_message_thread_idx").on(t.threadId, t.turn)],
+);
+
+/** One row per model request, including failures. Feeds the cost and latency numbers. */
+export const llmUsage = pgTable(
+  "llm_usage",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    ok: boolean("ok").notNull(),
+    error: text("error"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: ts("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("llm_usage_created_idx").on(t.createdAt)],
+);

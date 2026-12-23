@@ -25,6 +25,9 @@ function matchScore(query: string[], text: string): number {
   return query.filter((w) => have.has(w)).length / query.length;
 }
 
+/** "Veg Thali (Coastal) (Large)" and "Veg Thali" are the same dish to a hungry person. */
+export const baseName = (name: string) => name.replace(/\s*\([^)]*\)/g, "").trim();
+
 /**
  * Finds dishes this user can actually order, grouped by restaurant. Diet and
  * allergens always apply, so unsafe dishes are counted but never returned.
@@ -33,13 +36,19 @@ export async function searchRestaurants(db: Db, userId: string, input: SearchInp
   const p = await requireProfile(db, userId);
   const limits = tighten(p, { diet: input.diet ?? (input.vegOnly ? "veg" : undefined), allergens: input.excludeAllergens });
   const query = words(input.query ?? "").filter((w) => !FILLER.has(w));
-  const cuisine = input.cuisine?.trim().toLowerCase();
+  // Restaurants named in full, in any city, so a miss can be explained: closed, or too far away.
+  const names = query.length < 2 ? [] : await db.select({ id: restaurant.id, name: restaurant.name, city: restaurant.city, isOpen: restaurant.isOpen }).from(restaurant);
+  const named = names.filter((r) => words(r.name).every((w) => query.includes(w)));
+  const namedHere = new Set(named.filter((r) => r.city === p.city).map((r) => r.id));
+  // A named restaurant is certain. A cuisine next to it is usually an assistant's guess.
+  const cuisine = namedHere.size > 0 ? undefined : input.cuisine?.trim().toLowerCase();
 
   const rows = await db.select({ dish, restaurant }).from(dish)
     .innerJoin(restaurant, eq(dish.restaurantId, restaurant.id))
     .where(and(eq(restaurant.city, p.city), input.includeClosed ? undefined : eq(restaurant.isOpen, true)));
 
   let hiddenForSafety = 0;
+  const hiddenCuisines = new Set<string>();
   const groups = new Map<string, { restaurant: typeof restaurant.$inferSelect; travel: number; score: number; dishes: (typeof rows)[number]["dish"][] }>();
   for (const { dish: d, restaurant: r } of rows) {
     if (cuisine && r.cuisine.toLowerCase() !== cuisine) continue;
@@ -51,7 +60,7 @@ export async function searchRestaurants(db: Db, userId: string, input: SearchInp
     if (input.maxSpice !== undefined && d.spiceLevel > input.maxSpice) continue;
     const travel = groups.get(r.id)?.travel ?? travelMinutes(r, p);
     if (input.maxEtaMinutes !== undefined && d.prepMinutes + travel > input.maxEtaMinutes) continue;
-    if (violations(d, limits).length > 0) { hiddenForSafety++; continue; }
+    if (violations(d, limits).length > 0) { hiddenForSafety++; hiddenCuisines.add(r.cuisine); continue; }
     const g = groups.get(r.id) ?? { restaurant: r, travel, score: 0, dishes: [] };
     g.score = Math.max(g.score, matchScore(query, d.name));
     g.dishes.push(d);
@@ -80,7 +89,37 @@ export async function searchRestaurants(db: Db, userId: string, input: SearchInp
         .slice(0, 5)
         .map((d) => publicDish(d, g.travel)),
     })),
+    notes: ranked.length > 0 ? [] : named.filter((r) => !r.isOpen || r.city !== p.city).map((r) =>
+      (r.city !== p.city ? `${r.name} is in ${r.city} and does not deliver to ${p.city}.` : `${r.name} is closed right now.`)),
+    alternatives: ranked.length > 0 ? [] : closest(),
   };
+
+  /** Nothing matched: the nearest real, safe dishes, so no assistant has to guess what to offer instead. */
+  function closest() {
+    // What is left of the query once the restaurant's name is taken out: the dish.
+    const placeWords = new Set(named.flatMap((r) => words(r.name)));
+    const wanted = query.filter((w) => !/^\d+$/.test(w) && !placeWords.has(w));
+    const asked = wanted.join(" ");
+    const options = rows.filter(({ dish: d, restaurant: r }) => r.isOpen && violations(d, limits).length === 0).map(({ dish: d, restaurant: r }) => {
+      const eta = d.prepMinutes + travelMinutes(r, p);
+      const differs: string[] = [];
+      if (input.maxPrice !== undefined && d.price > input.maxPrice) differs.push(`₹${d.price - input.maxPrice} above the price limit`);
+      if (input.maxEtaMinutes !== undefined && eta > input.maxEtaMinutes) differs.push(`${eta - input.maxEtaMinutes} minutes slower than asked`);
+      if (input.minSpice !== undefined && d.spiceLevel < input.minSpice) differs.push("less spicy than asked");
+      if (input.maxSpice !== undefined && d.spiceLevel > input.maxSpice) differs.push("spicier than asked");
+      if (input.minRating !== undefined && r.rating < input.minRating) differs.push("restaurant rated lower than asked");
+      if (cuisine && r.cuisine.toLowerCase() !== cuisine) differs.push(`${r.cuisine}, not ${input.cuisine}`);
+      if (wanted.length > 0 && matchScore(wanted, d.name) < 1) differs.push(`not ${asked}`);
+      if (namedHere.size > 0 && !namedHere.has(r.id)) differs.push("from another restaurant");
+      const likeness = (wanted.length ? 3 * matchScore(wanted, d.name) + matchScore(wanted, r.name) : 0)
+        + (cuisine === r.cuisine.toLowerCase() ? 2 : 0) + (hiddenCuisines.has(r.cuisine) ? 1 : 0)
+        + (namedHere.has(r.id) ? 3 : 0);
+      return { d, r, eta, differs, rank: likeness - differs.length };
+    }).sort((a, b) => b.rank - a.rank || b.d.rating - a.d.rating || a.d.price - b.d.price);
+    const seen = new Set<string>();
+    return options.filter(({ d }) => !seen.has(baseName(d.name)) && seen.add(baseName(d.name))).slice(0, 4)
+      .map(({ d, r, eta, differs }) => ({ ...publicDish(d, eta - d.prepMinutes), restaurantId: r.id, restaurantName: r.name, differs }));
+  }
 }
 
 /** The whole menu. Dishes the user cannot have are listed with the reason. */

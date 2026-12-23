@@ -67,7 +67,7 @@ export function toCartView(loaded: LoadedCart, p: Profile): CartView {
   const unverified = unverifiableAllergens(p.allergens);
   const overBudget = p.budget !== null && loaded.total > p.budget;
   const warnings: string[] = [];
-  if (overBudget) warnings.push(`Total ₹${loaded.total} is over the user's usual budget of ₹${p.budget}.`);
+  if (overBudget) warnings.push(`Total ₹${loaded.total} is over the usual budget of ₹${p.budget}.`);
   if (first && unverified.length > 0) {
     warnings.push(`Restaurants do not label ${unverified.join(", ")}, so these dishes are not verified free of it.`);
   }
@@ -99,7 +99,7 @@ function assertQuantity(quantity: number, min: number) {
 
 export function assertWithinLimit(total: number, maxTotal: number | undefined) {
   if (maxTotal !== undefined && total > maxTotal) {
-    throw new DomainError("BUDGET_EXCEEDED", `The total would be ₹${total}, above the user's limit of ₹${maxTotal}.`,
+    throw new DomainError("BUDGET_EXCEEDED", `The total would be ₹${total}, above the limit of ₹${maxTotal} for this order.`,
       "Pick something cheaper, or tell the user nothing fits their limit.", { total, maxTotal });
   }
 }
