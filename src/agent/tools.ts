@@ -6,7 +6,7 @@ import { DIETS, type Diet } from "../domain/constraints";
 import { serveMcp } from "../mcp/handler";
 import type { GenieEvent, Limits } from "./types";
 
-export type ToolError = { code: string; message: string; next_step?: string; confirmation_id?: string; total?: number };
+export type ToolError = { code: string; message: string; next_step?: string; confirmation_id?: string; total?: number; max_total?: number };
 export type ToolOutcome<T = any> = { ok: true; data: T } | { ok: false; error: ToolError };
 type Args = Record<string, unknown>;
 

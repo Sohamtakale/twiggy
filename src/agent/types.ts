@@ -25,6 +25,8 @@ export type ThreadState = {
   pending: { confirmationId: string; total: number; turn: number; secondStep: boolean } | null;
   activeOrderId: string | null;
   justAsked: boolean;
+  /** An edit offered in the last reply, which a plain yes accepts. */
+  offer?: string;
   /** The language the user last wrote in. */
   lang: Lang;
 };

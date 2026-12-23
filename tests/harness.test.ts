@@ -216,4 +216,27 @@ describe("a yes only answers the last thing shown", () => {
     const lie = await chat(await testUser(db)).send("a masala dosa", [scripted("m", [{ text: "Added it to your cart." }])]);
     expect(lie.text).not.toContain("Added");
   });
+  it.each(["yes", "Make it 2, up to ₹686"])("offers to raise a stated limit, and '%s' accepts without ordering", async (answer) => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("a masala dosa under 400", [scripted("m", adds("D0001"))]);
+    const over = await c.send("make it two");
+    expect(over.text).toContain("₹686, above the ₹400 you set");
+    expect((await viewCart(db, u)).total).toBe(343);
+    expect((await c.send(answer)).types).toContain("preview");
+    expect((await viewCart(db, u)).total).toBe(686);
+    expect(await orders(u)).toBe(0);
+    await c.send("yes");
+    expect(await orders(u)).toBe(1);
+  });
+  it("forgets the offer when the user says something else", async () => {
+    const u = await testUser(db);
+    const c = chat(u);
+    await c.send("a masala dosa under 400", [scripted("m", adds("D0001"))]);
+    await c.send("make it two");
+    await c.send("is it spicy", [scripted("m", [{ text: "It is mild." }])]);
+    await c.send("yes");
+    expect((await viewCart(db, u)).total).toBe(343);
+    expect(await orders(u)).toBe(0);
+  });
 });

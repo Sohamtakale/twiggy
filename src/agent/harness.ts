@@ -11,7 +11,7 @@ import { decide } from "./policy";
 import { compactCart, compactSearch, contextBlock, SYSTEM_PROMPT } from "./prompt";
 import { connectTools, withLimits, type ToolOutcome, type Tools } from "./tools";
 import type { Cart, DishCard, GenieEvent, OrderInfo, Preview, SearchResult, ThreadState, TurnInput } from "./types";
-import { findLanguage, normalize, understand } from "./understand";
+import { findLanguage, isPureYes, normalize, understand } from "./understand";
 
 /** The only tools a model may call. Previewing and placing orders are done by this file alone. */
 const MODEL_TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "cancel_order"];
@@ -58,9 +58,13 @@ export async function runTurn(t: Turn): Promise<TurnResult> {
   return { state, usage };
 }
 
-async function handle(t: Turn, state: ThreadState, tools: Tools, prefs: Preferences, cart: Cart, say: (s: string) => void, usage: UsageRecord[]): Promise<string> {
+async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Preferences, cart: Cart, say: (s: string) => void, usage: UsageRecord[]): Promise<string> {
+  // A yes to "shall I raise the limit?" means the edit that was offered.
+  const offer = state.offer;
+  state.offer = undefined;
+  const t = offer && turn.input.kind === "message" && isPureYes(turn.input.text) ? { ...turn, input: { kind: "message" as const, text: offer } } : turn;
   const { input, emit } = t;
-  state.lang = (input.kind === "message" && findLanguage(input.text)) || state.lang || "en";
+  state.lang = (t === turn && input.kind === "message" && findLanguage(input.text)) || state.lang || "en";
   const p = phrases[state.lang];
 
   // ----- Buttons -----
@@ -117,7 +121,14 @@ async function handle(t: Turn, state: ThreadState, tools: Tools, prefs: Preferen
     }
     case "set_quantity": {
       const r = await tools.call<Cart>("update_cart_item", withLimits("update_cart_item", { dish_id: d.dishId, quantity: d.quantity }, state.limits));
-      if (!r.ok) { say(r.error.message); return d.kind; }
+      if (!r.ok) {
+        const { total, max_total: max } = r.error;
+        if (r.error.code !== "BUDGET_EXCEEDED" || !total || !max) { say(r.error.message); return d.kind; }
+        say(p.overLimit(total, max));
+        emit({ type: "suggestions", items: [p.raiseLimit(d.quantity, total)] });
+        state.offer = p.raiseLimit(d.quantity, total);
+        return d.kind;
+      }
       await preview(state, tools, emit, say, r.data);
       return d.kind;
     }

@@ -52,8 +52,9 @@ export function decide(message: string, s: PolicyState): Decision {
     return { kind: "track", orderId: s.activeOrderId };
   }
 
-  const quantity = findQuantity(t);
-  if (quantity && QUANTITY_EDIT.test(t)) {
+  const edit = t.replace(/,? (?:up ?to|under) (?:₹|rs\.? ?)?\d+$/, ""); // the budget part is read separately
+  const quantity = findQuantity(edit);
+  if (quantity && QUANTITY_EDIT.test(edit)) {
     // "Make it two" points at something. With nothing, or several things, to point at, we have to ask.
     if (s.cart.length === 1) return { kind: "set_quantity", dishId: s.cart[0]!.dishId, quantity };
     if (s.cart.length === 0) {
