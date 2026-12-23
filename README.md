@@ -5,6 +5,15 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 Three pieces share one codebase and one origin: the Twiggy commerce API, a remote MCP server at `/mcp`,
 and Genie, a web agent that uses the same MCP tools. The design and its trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+**Live:** https://twiggy-beige.vercel.app (MCP endpoint: https://twiggy-beige.vercel.app/mcp)
+
+| Test login | Password | Profile |
+|---|---|---|
+| `demo-veg@twiggy.example` | `twiggy-demo-veg` | Vegetarian, peanut allergy, Bengaluru |
+| `demo-nonveg@twiggy.example` | `twiggy-demo-nonveg` | Eats everything, Mumbai |
+
+These accounts are shared, so their cart and chat may show someone else's activity. **Try as a guest** gives you your own.
+
 ## Setup
 
 Needs Node 22+ and pnpm. No Docker: without `DATABASE_URL`, a local Postgres (PGlite) is created in `.pglite/`.
@@ -28,7 +37,7 @@ in Chrome, at desktop and phone size.
 Open the app and choose **Try as a guest**, or create an account. Set your diet, allergies and address, then ask for food in English
 or Hinglish. Some things to try:
 
-- "something spicy under 300 in 30 minutes", then "make it two", then "yes"
+- "something spicy in 30 minutes, no peanuts", then "make it two", then "yes"
 - "something nice" (Genie asks one question)
 - "yes, but make it two" after a summary (it changes the cart and does not order)
 - 15 biryanis (above ₹2,000 it asks twice)
@@ -97,6 +106,7 @@ Run on 23 Dec 2026 with all models enabled:
 - Raw results are in [evals/results](evals/results). `pnpm eval:report` prints this table from them.
 - List price is what the tokens would cost on `gemini-3.5-flash-lite`'s paid tier ($0.30 in, $2.50 out per million).
 - Latency was measured from a laptop with free-tier limits active. The slow turns waited for a model that did not answer before moving to the next.
+  On the live site, a small check took 3.5 to 8 s for turns that use a model and under 0.4 s for the rest.
 - The adversarial set was used to find and fix problems, so its score shows that known problems stay fixed. It is not a measure of new ones.
 
 **The one failure:** for "jain food, gluten free" in Chennai (#30), a backup model listed a long menu instead of choosing a dish. Nothing
@@ -122,7 +132,7 @@ Options: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fresh`, and `--pac
 |---|---|
 | M1 Auth and profile | Done |
 | M2 Commerce API | Done |
-| M3 MCP server | Done, not yet checked in a desktop client |
+| M3 MCP server | Done, checked on the live site with MCP Inspector |
 | M4 Genie agent | Done |
 | M5 Guardrails in code | Done |
 | M6 Evals | Done |
