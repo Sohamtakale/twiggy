@@ -6,6 +6,9 @@ test("a guest orders by chat and follows the delivery", async ({ page }, info) =
   page.on("pageerror", (e) => errors.push(e.message));
   const shot = (name: string) => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-${name}.png` }) : null;
 
+  // Scripts arrive late, as on a slow phone, so typing starts before the page is interactive.
+  await page.route("**/_next/static/**/*.js", async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
+
   await page.goto("/");
   await shot("1-landing");
   await page.getByRole("button", { name: "Try as a guest" }).click();
@@ -17,6 +20,7 @@ test("a guest orders by chat and follows the delivery", async ({ page }, info) =
 
   const box = page.getByLabel("Message Genie");
   await box.fill("something nice");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled(); // early typing is kept
   await box.press("Enter");
   await expect(page.getByText("What are you in the mood for")).toBeVisible();
   await shot("3-asks");
@@ -40,4 +44,15 @@ test("a guest orders by chat and follows the delivery", async ({ page }, info) =
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
+});
+
+test("forms cannot be sent before the page is ready", async ({ browser }) => {
+  // A plain browser submit would put the password in the address bar and the server logs.
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await page.goto(`${process.env.E2E_URL ?? "http://localhost:3000"}/login`);
+  await page.getByLabel("Email").fill("someone@example.test");
+  await page.getByLabel("Password").fill("not-a-real-password");
+  await expect(page.locator("form button")).toBeDisabled();
+  await page.getByLabel("Password").press("Enter");
+  expect(page.url()).not.toContain("password");
 });

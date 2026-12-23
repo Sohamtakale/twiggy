@@ -30,6 +30,9 @@ export function Chat({ initial, initialCart, profile }: Props) {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [messages]);
 
+  // Keep what was typed before this script was running.
+  useEffect(() => { if (box.current?.value) setDraft(box.current.value); }, []);
+
   /** Applies one server event to the reply being written. */
   function apply(id: string, e: GenieEvent) {
     if (e.type === "cart") return setCart(e.cart);

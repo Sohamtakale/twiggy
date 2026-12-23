@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { api, messageOf } from "@/lib/client";
+import { useReady } from "@/lib/ready";
 
 const DIETS = [["veg", "Vegetarian"], ["jain", "Jain"], ["eggetarian", "Eggetarian"], ["nonveg", "Everything"]] as const;
 const ALLERGENS = [["dairy", "Dairy"], ["gluten", "Gluten"], ["soy", "Soy"], ["peanut", "Peanut"], ["tree_nut", "Tree nuts"], ["egg", "Egg"], ["shellfish", "Shellfish"]] as const;
@@ -9,6 +10,7 @@ type Values = { diet: string; allergens: string[]; city: string; addressLine: st
 
 export function ProfileForm({ profile }: { profile: Values | null }) {
   const [state, setState] = useState<"idle" | "busy" | "saved">("idle");
+  const ready = useReady();
   const [error, setError] = useState("");
   const known = ALLERGENS.map(([id]) => id as string);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -25,7 +27,7 @@ export function ProfileForm({ profile }: { profile: Values | null }) {
     } catch (err) { setError(messageOf(err)); setState("idle"); }
   }
   return (
-    <form className="panel form" onSubmit={submit} onChange={() => setState("idle")}>
+    <form className="panel form" method="post" onSubmit={submit} onChange={() => setState("idle")}>
       <fieldset><legend>What do you eat?</legend><div className="chips">{DIETS.map(([id, name]) => (
         <label className="chip" key={id}><input type="radio" name="diet" value={id} required defaultChecked={(profile?.diet ?? "veg") === id} />{name}</label>))}</div></fieldset>
       <fieldset><legend>Any allergies?</legend><div className="chips">{ALLERGENS.map(([id, name]) => (
@@ -37,7 +39,7 @@ export function ProfileForm({ profile }: { profile: Values | null }) {
       </div>
       <label>Delivery address<input name="addressLine" required minLength={5} maxLength={200} autoComplete="street-address" placeholder="12 MG Road, near the metro" defaultValue={profile?.addressLine} /></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="row"><button className="button" disabled={state === "busy"}>{state === "busy" ? "Saving…" : profile ? "Save profile" : "Start ordering"}</button>
+      <div className="row"><button className="button" disabled={state === "busy" || !ready}>{state === "busy" ? "Saving…" : profile ? "Save profile" : "Start ordering"}</button>
         {state === "saved" && <span role="status">Saved. <a href="/chat">Back to chat</a></span>}
         {profile && state === "idle" && <a href="/chat">Back to chat</a>}</div>
     </form>
