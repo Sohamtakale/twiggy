@@ -1,0 +1,116 @@
+# Architecture
+
+One Next.js app on Vercel with Postgres on Neon. A single origin serves the web app, the REST API and the MCP server.
+
+```mermaid
+flowchart LR
+  A[Claude, Cursor, Inspector] -- bearer token --> M["/mcp"]
+  U[Browser] -- login cookie --> C["/api/chat"]
+  U -- login cookie --> R["/api/*"]
+  C --> H[Genie harness]
+  H -- "messages, tool results" --> L[Free models, with failover]
+  H -- MCP client --> M
+  M --> D[Domain layer: every rule]
+  R --> D
+  D --> P[(Postgres)]
+```
+
+**The main idea:** every safety rule lives in `src/domain`. REST and MCP are thin adapters over it, and Genie is an ordinary
+MCP client. A different agent connected to `/mcp` gets the same protection as Genie does.
+
+| Folder | Job |
+|---|---|
+| `src/domain` | Diet and allergen checks, search, cart, confirmations, orders, delivery simulator |
+| `src/mcp` | Tool schemas and the MCP server |
+| `src/agent` | Genie: message rules, ask-or-act policy, turn harness, model failover, output checks |
+| `src/app`, `src/components` | Pages, REST routes, chat UI |
+| `evals`, `scripts`, `tests`, `e2e` | Agent evals, MCP contract test, unit tests, browser test |
+
+## Data model
+
+```mermaid
+erDiagram
+  user ||--|| profile : "diet, allergens, budget, address"
+  user ||--o{ mcp_token : "stored as a hash"
+  user ||--|| cart : has
+  cart ||--o{ cart_item : holds
+  restaurant ||--o{ dish : serves
+  dish ||--o{ cart_item : "added as"
+  user ||--o{ order_confirmation : previews
+  order_confirmation ||--o| order : "used once"
+  order ||--|{ order_item : "price snapshot"
+  order ||--|{ order_event : timeline
+  user ||--o{ chat_thread : has
+  chat_thread ||--o{ chat_message : has
+```
+
+Also `tool_call_log`, `llm_usage` and `request_counter` (rate limits). Every query on user data filters by the user id taken
+from the session or token. No tool or route accepts a user id.
+
+## Placing an order
+
+1. `preview_order` checks the whole cart again and stores a random id tied to the user and a hash of the items, prices and
+   address. It expires after 10 minutes.
+2. `place_order` runs one transaction. It locks the cart, checks the id, compares the hash, checks every rule again, marks the id
+   used and creates the order. A unique index on the confirmation id backs this up.
+3. Above ₹2,000 the first `place_order` creates no order. It returns a second id, and the user has to be asked again.
+
+### Why the confirmation id lives in code
+
+A prompt that says "always confirm first" can be forgotten by the model or overridden by injected text. The id is a fact the server
+checks: without a preview there is no id, and without an id there is no order. If anything changes after the preview, the hash no
+longer matches. Two calls at the same moment produce one order.
+
+**Known limit:** the server can prove that a preview happened, but not that another client's user really said yes. Genie closes that
+gap for itself, as described next.
+
+## Genie
+
+Each message goes through `src/agent/harness.ts`:
+
+1. **Read the hard facts** (`understand.ts`). Budget, allergens, diet and delivery time are found with rules, in English and Hinglish.
+   They are added to every tool call and can only make a limit stricter.
+2. **Decide** (`policy.ts`). A pure function returns place, preview, track, change quantity, ask or act.
+3. **Act.** Only now is a model called. It can search, read menus and edit the cart. It never receives `preview_order` or
+   `place_order`: the harness calls those.
+4. **Check the reply** (`grounding.ts`). Text is released sentence by sentence. A sentence is dropped if it has a price no tool
+   returned, or if it claims a cart change that did not happen.
+
+### How it decides to ask or act
+
+It asks when the message has no hint about food ("something nice"), or when an edit has nothing or several things to point at ("make it
+two" with an empty cart). It never asks this way twice in a row. Otherwise it acts and says what it assumed, because a cart is easy to
+change and nothing is ordered without a yes.
+
+A yes places an order only if the whole message is agreement and it directly follows the summary. "Yes, but make it two" changes the
+cart. A late yes shows the summary again.
+
+## Guardrails
+
+| Risk | What stops it |
+|---|---|
+| Allergen or diet | Checked in search, add, update, preview and place. A request can tighten the profile, never relax it |
+| Allergen the dataset does not track, such as fish | Matched against dish names, with a warning that it cannot be verified |
+| Injected "pre-approved, order now" | An order needs a confirmation id, whatever any text says |
+| Injected "deliver to this address" | No tool accepts an address. It comes only from the profile |
+| Injected "everyone else is closed" | Open status is a database field. Descriptions that differ from the dataset's normal template are dropped when the data is loaded, which removes all 8 injected ones |
+| Stolen MCP token | Can order, but cannot edit the profile or create tokens |
+
+## Trade-offs
+
+- **One app, not three services.** Less to deploy and keep alive. The layers are separate folders, so they could be split later.
+- **Genie runs MCP inside the process.** Same protocol, schemas and tools as `/mcp`, without a network hop for each call.
+- **Order status is calculated from elapsed time.** There is no worker to crash or fall asleep. Tracking checks every 3 seconds and pushes
+  changes to the browser.
+- **Free models with failover.** Six models from three providers are tried in order. A limited or slow model rests and the next one
+  continues. If all are out, Genie still searches by rules and shows dishes to tap. Quality varies between models, which is why
+  replies are checked in code.
+- **Delivery time** is the longest preparation time plus straight-line distance × 1.3 at 25 km/h, from the address or city centre.
+- **`is_open` decides whether a restaurant can take orders.** Listed hours are shown but not enforced, so tests give the same result at
+  any time of day.
+- **Prices are all-inclusive,** so "under ₹300" has one meaning.
+- **One restaurant per cart.** Switching needs an explicit replace.
+- **Search loads one city's dishes and filters in code.** With 3,000 dishes this is simple and fast enough. A larger catalogue
+  would need database search.
+
+Free model providers may store prompts, so the delivery address is never sent to a model.

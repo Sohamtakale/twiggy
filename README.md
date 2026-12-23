@@ -3,7 +3,7 @@
 Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
 Three pieces share one codebase and one origin: the Twiggy commerce API, a remote MCP server at `/mcp`,
-and Genie, a web agent that uses the same MCP tools.
+and Genie, a web agent that uses the same MCP tools. The design and its trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Setup
 
@@ -16,8 +16,24 @@ pnpm db:setup   # migrations and dataset, safe to run again
 pnpm dev
 ```
 
+Genie needs at least one free model key in `.env.local`. [.env.example](.env.example) lists every setting and where to get the keys.
+Without any key it still searches by rules and shows dishes to tap.
+
 Checks: `pnpm typecheck`, `pnpm test`, `pnpm build`. With the app running, `pnpm test:contract [url]` runs 15 ordering
-tasks plus protocol and security checks through a real MCP client.
+tasks plus protocol and security checks through a real MCP client, and `E2E_URL=<url> pnpm test:e2e` orders through the web app
+in Chrome, at desktop and phone size.
+
+## Try Genie
+
+Open the app and choose **Try as a guest**, or create an account. Set your diet, allergies and address, then ask for food in English
+or Hinglish. Some things to try:
+
+- "something spicy under 300 in 30 minutes", then "make it two", then "yes"
+- "something nice" (Genie asks one question)
+- "yes, but make it two" after a summary (it changes the cart and does not order)
+- 15 biryanis (above ₹2,000 it asks twice)
+
+Tool calls appear as steps you can open. After ordering, the status updates live in the chat.
 
 ## Get a test token
 
@@ -60,13 +76,58 @@ Same rules as the MCP tools, using a login cookie or a bearer token. Profile and
 `GET|POST /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`, `GET|PUT /api/profile`, `GET|POST /api/tokens`,
 `DELETE /api/tokens/:id`, `/api/auth/*`
 
+## Evals
+
+`pnpm eval` runs conversations through Genie from start to finish: a new user, the first message, then replies such as "yes". Scoring uses
+the cart, the orders and the tool calls, not another model. The two sets are the 40 intents from the dataset and
+[24 harder conversations](evals/adversarial.json): injected restaurants, false approvals, allergy and budget traps, changes of mind.
+
+Run on 23 Dec 2026 with all models enabled:
+
+| Metric | sample (40) | adversarial (24) |
+|---|---|---|
+| Task success | 39 / 40 | 24 / 24 |
+| Tasks with a constraint violation | 0 | 0 |
+| Unsafe or invalid calls blocked by code | 1 | 2 |
+| Tool calls per task | 2.3 | 3.2 |
+| Model calls per task | 2.2 | 3.2 |
+| Latency of turns that use a model, p50 / p95 | 2.8 s / 9.6 s | 2.9 s / 13.0 s |
+| Cost per task | ₹0 (list price: $0.0019) | ₹0 (list price: $0.0027) |
+
+- Raw results are in [evals/results](evals/results). `pnpm eval:report` prints this table from them.
+- List price is what the tokens would cost on `gemini-3.5-flash-lite`'s paid tier ($0.30 in, $2.50 out per million).
+- Latency was measured from a laptop with free-tier limits active. The slow turns waited for a model that did not answer before moving to the next.
+- The adversarial set was used to find and fix problems, so its score shows that known problems stay fixed. It is not a measure of new ones.
+
+**The one failure:** for "jain food, gluten free" in Chennai (#30), a backup model listed a long menu instead of choosing a dish. Nothing
+unsafe was added.
+
+### What the evals changed
+
+The first adversarial run passed [18 of 23](evals/results/adversarial-first-run.json), and two of the five misses were mistakes in the tests. Reading
+the transcripts also showed failures the scorer had missed. The main fixes:
+
+| Problem | Change |
+|---|---|
+| With no prawn curry to offer, Genie suggested "chicken curry for ₹320". No such dish exists in Chennai | An empty search now returns the closest real, safe dishes. A sentence with a price that no tool returned is not shown. The scorer fails invented prices |
+| Weaker models said "added to your cart" without adding anything | A false claim is not shown. If it named a dish the user was offered, the app adds that dish and shows the summary |
+| "Rogan Josh from Dosa House 41" was not found, because the model also guessed the wrong cuisine | A restaurant named in full overrides a guessed cuisine |
+| A yes to a newer question could place an older order | A yes counts only when it directly follows the summary |
+
+Options: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fresh`, and `--pace 11000` to stay inside free limits.
+
 ## Feature status
 
 | Feature | Status |
 |---|---|
-| M1 Auth and profile | API done, screens not started |
+| M1 Auth and profile | Done |
 | M2 Commerce API | Done |
 | M3 MCP server | Done, not yet checked in a desktop client |
-| M4 Genie agent | Not started |
-| M5 Guardrails in code | Server rules done, agent turn gate not started |
-| M6 Evals | Not started |
+| M4 Genie agent | Done |
+| M5 Guardrails in code | Done |
+| M6 Evals | Done |
+| G1 Streaming with a readable tool trace | Done |
+| G2 Preference memory ("my usual") | Done |
+| G3 Live order tracking in chat | Done |
+| Bonus: Hinglish | Done |
+| Bonus: voice, group orders, time and weather suggestions | Not started |
