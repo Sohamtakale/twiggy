@@ -22,6 +22,8 @@ export type Turn = {
   history: { role: "user" | "assistant"; text: string }[];
   emit: (e: GenieEvent) => void;
   chain?: Candidate[]; signal?: AbortSignal;
+  /** Describes the time and weather in a city, for suggestions. */
+  moment?: (city: string) => Promise<string>;
 };
 export type TurnResult = { state: ThreadState; usage: UsageRecord[] };
 
@@ -119,6 +121,11 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
       if (r.ok) { emit({ type: "order", order: r.data }); say(p.status(r.data.restaurant, r.data.status.replaceAll("_", " ").toLowerCase())); } else say(r.error.message);
       return d.kind;
     }
+    case "cancel": {
+      const r = await tools.call<OrderInfo>("cancel_order", { order_id: d.orderId });
+      if (r.ok) { state.activeOrderId = null; emit({ type: "order", order: r.data }); say(p.cancelled(r.data.restaurant)); } else say(r.error.message);
+      return d.kind;
+    }
     case "set_quantity": {
       const r = await tools.call<Cart>("update_cart_item", withLimits("update_cart_item", { dish_id: d.dishId, quantity: d.quantity }, state.limits));
       if (!r.ok) {
@@ -174,7 +181,7 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   const mayReplace = () => cart.items.length <= 1 || /\b(replace|new order|start over|instead|clear|naya)\b/.test(normalize(text));
 
   const execute = async (name: string, raw: Record<string, unknown>): Promise<string> => {
-    const args = withLimits(name, raw, state.limits);
+    const args = withLimits(name, name === "cancel_order" ? { order_id: state.activeOrderId } : raw, state.limits); // models mistype long ids
     if (name === "add_to_cart" && args.replace_cart && !mayReplace()) delete args.replace_cart;
     const r: ToolOutcome = await tools.call(name, args);
     if (!r.ok) return `Refused (${r.error.code}): ${r.error.message} ${r.error.next_step ?? ""}`;
@@ -211,11 +218,12 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   })]));
 
   const chain = t.chain ?? defaultChain();
+  const moment = await t.moment?.(prefs.city);
   let failure: unknown;
   try {
     const result = streamText({
       model: new FailoverModel(chain, (u) => usage.push(u)),
-      instructions: `${SYSTEM_PROMPT}\n\n${contextBlock(prefs, before, state, text)}${cartProblem ? `\nThe cart no longer fits what the user just said: ${cartProblem} Fix the cart now: remove that dish (quantity 0) or replace it with a suitable one.` : ""}`,
+      instructions: `${SYSTEM_PROMPT}\n\n${contextBlock(prefs, before, state, text, moment)}${cartProblem ? `\nThe cart no longer fits what the user just said: ${cartProblem} Fix the cart now: remove that dish (quantity 0) or replace it with a suitable one.` : ""}`,
       messages: [...t.history.slice(-6).map((m) => ({ role: m.role, content: m.text })), { role: "user" as const, content: text }],
       tools: toolSet, stopWhen: isStepCount(MAX_STEPS), maxRetries: 0, temperature: 0.2, maxOutputTokens: 800, abortSignal: t.signal,
       onError: () => {}, // handled below, from the stream

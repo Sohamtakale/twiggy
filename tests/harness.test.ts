@@ -156,6 +156,13 @@ describe("free model limits", () => {
     await c.send("yes");
     expect(await orders(u)).toBe(1);
   });
+  it("moves on when a model fails after it started thinking", async () => {
+    const thinker: Candidate = { id: "a", firstTokenMs: 1000, model: { specificationVersion: "v4", provider: "test", modelId: "a", supportedUrls: {}, doGenerate: () => { throw new Error("unused"); },
+      doStream: async () => ({ stream: simulateReadableStream<LanguageModelV4StreamPart>({ chunks: [{ type: "stream-start", warnings: [] }, { type: "reasoning-start", id: "r" }, { type: "reasoning-delta", id: "r", delta: "hm" }, { type: "error", error: new Error("bad tool call") }] }) }) } };
+    const r = await chat(await testUser(db)).send("a masala dosa", [thinker, scripted("b", adds("D0001"))]);
+    expect(r.done.decision).toBe("act");
+    expect(r.types).toContain("preview");
+  });
   it("rests a model for an hour on daily limits and briefly on others", () => {
     const err = (statusCode: number, message: string, responseHeaders = {}) => new APICallError({ message, url: "x", requestBodyValues: {}, statusCode, responseHeaders });
     expect(cooldownMs(err(429, "requests per day"))).toBe(3_600_000);

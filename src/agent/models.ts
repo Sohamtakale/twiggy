@@ -65,6 +65,8 @@ export function cooldownMs(error: unknown): number {
 }
 
 const isPreamble = (p: LanguageModelV4StreamPart) => ["stream-start", "response-metadata", "ping", "raw"].includes(p.type);
+/** Nobody has seen this yet, so a failure after it can still move to the next model. */
+const isThinking = (p: LanguageModelV4StreamPart) => p.type.startsWith("reasoning");
 
 /** Create one per turn: after moving to a later model it stays there until the turn ends. */
 export class FailoverModel implements LanguageModelV4 {
@@ -119,7 +121,9 @@ export class FailoverModel implements LanguageModelV4 {
         if (done) throw new Error("empty response");
         if (value.type === "error") throw value.error;
         buffered.push(value);
-        if (!isPreamble(value)) break;
+        if (isPreamble(value)) continue;
+        clearTimeout(timer); // it is answering, so let it think
+        if (!isThinking(value)) break;
       }
       const report = (part: LanguageModelV4StreamPart) => {
         if (part.type !== "finish") return;

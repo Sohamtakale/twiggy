@@ -26,11 +26,12 @@ Style
 - Reply in the language given under Context. One to three short sentences, no lists, no markdown, no ids. Prices as ₹120.`;
 
 /** Everything the model needs to know about this turn. Contains no address: free tiers may store prompts. */
-export function contextBlock(p: Preferences, cart: Cart, state: ThreadState, message: string): string {
+export function contextBlock(p: Preferences, cart: Cart, state: ThreadState, message: string, moment?: string): string {
   const lines = [
     `Diet: ${p.diet}. Allergies: ${p.allergens.join(", ") || "none"}. City: ${p.city}. Usual budget: ${p.budget ? `₹${p.budget}` : "not set"}.`,
   ];
   lines.push(state.lang === "en" ? "Reply in: English only." : /[\u0900-\u097f]/.test(message) ? "Reply in: Hindi." : "Reply in: Hinglish, which is Hindi in English letters. No Devanagari.");
+  if (moment) lines.push(`Now: ${moment} Use this only if the user asks for a suggestion.`);
   const l = state.limits;
   const stated = [
     l.maxTotal && `total at most ₹${l.maxTotal}`, l.maxEtaMinutes && `delivery within ${l.maxEtaMinutes} minutes`,

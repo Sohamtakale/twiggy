@@ -22,6 +22,7 @@ export type Decision =
   | { kind: "preview" }
   | { kind: "discard_preview" }
   | { kind: "track"; orderId: string }
+  | { kind: "cancel"; orderId: string }
   | { kind: "set_quantity"; dishId: string; quantity: number }
   | { kind: "ask"; question: string; suggestions: string[] }
   | { kind: "act" };
@@ -38,6 +39,9 @@ export const contentWords = (t: string) => t.replace(/[^a-z0-9' ]+/g, " ").split
 
 const QUANTITY_EDIT = /^(?:please |ok |okay )?(?:make|change|set)(?: (?:it|that|them|this))?(?: to)? (?:\d{1,2}|[a-z]+)(?: (?:please|instead|plates?|portions?))*$/;
 
+/** The whole message asks to cancel. "Can I cancel?" and "cancel the drink" are left to the model. */
+const CANCEL = /^(?:(?:please|pls|ok|okay|no|wait|sorry|actually|genie)[, ]+)*(?:i (?:want|need) to )?cancel(?: (?:it|that|this|(?:(?:the|my|that|this) )?(?:last )?order))?(?: (?:please|now|kar ?do|karo|kar dijiye))*$|^(?:(?:mera|yeh|ye|woh|please) )*order cancel (?:kar ?do|karo|kar dijiye|please)$/;
+
 export function decide(message: string, s: PolicyState): Decision {
   const t = normalize(message).replace(/[.!]+$/, "");
   const say = phrases[s.lang ?? "en"];
@@ -51,6 +55,9 @@ export function decide(message: string, s: PolicyState): Decision {
   if (s.activeOrderId && /\b(?:track|status|where(?:'s| is) my (?:order|food)|kahan hai|kitna time|how long)\b/.test(t)) {
     return { kind: "track", orderId: s.activeOrderId };
   }
+
+  // Cancelling is only possible for about a minute, so it must not depend on a model.
+  if (s.activeOrderId && !s.hasPendingPreview && CANCEL.test(t)) return { kind: "cancel", orderId: s.activeOrderId };
 
   const edit = t.replace(/,? (?:up ?to|under) (?:₹|rs\.? ?)?\d+$/, ""); // the budget part is read separately
   const quantity = findQuantity(edit);

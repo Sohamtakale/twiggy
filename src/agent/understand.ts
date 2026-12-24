@@ -21,8 +21,15 @@ const NUMBER_WORDS: Record<string, number> = {
   ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
 };
 
+/** Hindi words that carry a limit or an answer, in the spelling the rules below use. */
+const FROM_DEVANAGARI: [RegExp, string][] = ([
+  ["मूंगफली|मूँगफली", "peanut"], ["काजू", "kaju"], ["बादाम", "badam"], ["दूध", "milk"], ["पनीर", "paneer"], ["अंडे|अंडा|अण्डा|अण्डे", "egg"], ["सोया", "soy"], ["गेहूं|गेहूँ", "wheat"], ["मैदा", "maida"], ["झींगा", "prawn"],
+  ["एलर्जी|ऐलर्जी", "allergy"], ["बिना", "bina"], ["जैन", "jain"], ["शाकाहारी", "shakahari"], ["तीखा|तीखी", "teekha"], ["रुपये|रुपए|रूपये", "rupaye"], ["मिनट", "minute"], ["अंदर", "andar"], ["कम", "kam"], ["के", "ke"], ["से", "se"], ["में", "mein"],
+  ["हाँ|हां", "haan"], ["नहीं|नही", "nahi"], ["कर दो", "kar do"], ["ठीक है", "theek hai"], ["जी", "ji"], ["मत करो", "mat karo"], ["रहने दो", "rehne do"], ["कुछ", "kuch"], ["मुझे", "mujhe"], ["खाना", "khana"], ["चाहिए", "chahiye"], ["है", "hai"],
+] as const).map(([hindi, latin]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${hindi})(?![\\p{L}\\p{M}])`, "gu"), latin]);
+
 export const normalize = (text: string) =>
-  text.toLowerCase().replace(/[’‘]/g, "'").replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/\s+/g, " ").trim();
+  FROM_DEVANAGARI.reduce((t, [hindi, latin]) => t.replace(hindi, latin), text.normalize("NFC")).toLowerCase().replace(/[’‘]/g, "'").replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/\s+/g, " ").trim();
 
 function findBudget(t: string): number | undefined {
   const money = String.raw`(?:₹|rs\.?|inr|rupees)?\s*(\d{2,6})(?!\s*(?:min|minute|mins|km|star|\d))`;
@@ -94,15 +101,18 @@ const ENGLISH = /\b(?:i|i'm|im|the|want|need|get|give|show|something|anything|fo
 /** Undefined when the message does not tell, like "masala dosa": keep the language already in use. */
 export function findLanguage(message: string): "en" | "hinglish" | undefined {
   const t = normalize(message);
-  return HINDI.test(t) ? "hinglish" : ENGLISH.test(t) ? "en" : undefined;
+  return HINDI.test(message) || HINDI.test(t) ? "hinglish" : ENGLISH.test(t) ? "en" : undefined;
 }
 
 const YES = "(?:yes|yep|yeah|yup|sure|ok|okay|confirm|confirmed|go ahead|do it|place it|place (?:the )?order|order (?:it|kar do|kardo)|please|haan|han|haanji|ha|ji|theek hai|thik hai|kar do|kardo|karo|bilkul|done|perfect|sounds good|looks good|great)";
 const NO = "(?:no|nope|nah|cancel|stop|don't|do not|wait|nahi|nahin|mat karo|rehne do|not now|never mind|nevermind)";
 const words = (t: string) => normalize(t).replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
 
+/** Letters the rules cannot read. "Yes" next to an unknown word may be "yes, but wait". */
+const UNREAD = /[^\P{L}a-z]/u;
+
 /** True only when the whole message is agreement. "Yes, but make it two" is not. */
 export const isPureYes = (message: string) =>
-  !/\d/.test(message) && !message.includes("?") && new RegExp(`^${YES}(?: ${YES})*$`).test(words(message));
+  !/\d/.test(message) && !message.includes("?") && !UNREAD.test(normalize(message)) && new RegExp(`^${YES}(?: ${YES})*$`).test(words(message));
 
 export const isPureNo = (message: string) => new RegExp(`^${NO}(?: ${NO}| it| the order| please| thanks)*$`).test(words(message));

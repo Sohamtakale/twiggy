@@ -4,6 +4,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { chatMessage, chatThread, llmUsage } from "../db/schema";
 import { DomainError } from "../domain/errors";
+import { currentMoment } from "../domain/moment";
 import { runTurn } from "./harness";
 import type { Candidate } from "./models";
 import { newState, type GenieEvent, type ThreadState, type ToolEvent, type TurnInput } from "./types";
@@ -50,7 +51,7 @@ export async function sendMessage(db: Db, userId: string, threadId: string, inpu
   const receivedAt = new Date();
   const { state, usage } = await runTurn({
     db, userId, input, state: thread.state as ThreadState, history: recent.reverse(),
-    emit: (e) => { events.push(e); onEvent(e); }, ...options,
+    emit: (e) => { events.push(e); onEvent(e); }, moment: async (city) => (await currentMoment(city)).line, ...options,
   });
   const reply = events.map((e) => (e.type === "text" ? e.delta : "")).join("");
   await db.transaction(async (tx) => {

@@ -74,3 +74,24 @@ describe("policy", () => {
     expect(decide("ek paneer biryani mangwao", idle).kind).toBe("act");
   });
 });
+
+describe("Hindi script", () => {
+  it("reads limits and answers", () => {
+    expect(understand("मुझे मूंगफली से एलर्जी है, 300 रुपये के अंदर कुछ तीखा")).toMatchObject({ allergens: ["peanut"], maxTotal: 300, minSpice: 4 });
+    expect(isPureYes("हाँ कर दो")).toBe(true);
+    expect(isPureNo("नहीं")).toBe(true);
+  });
+  it("is not a plain yes when a word cannot be read", () => {
+    for (const t of ["yes लेकिन रुको", "हाँ पर रुको", "ok но подожди"]) expect(isPureYes(t)).toBe(false);
+    expect(isPureYes("yes 👍")).toBe(true);
+  });
+});
+
+describe("cancelling", () => {
+  const s = { cart: [], hasPendingPreview: false, activeOrderId: "ord_1", justAsked: false };
+  it.each(["cancel", "please cancel that order", "cancel my order", "wait, cancel it", "order cancel kar do"])("needs no model: %s", (t) =>
+    expect(decide(t, s)).toEqual({ kind: "cancel", orderId: "ord_1" }));
+  it.each(["can I cancel?", "don't cancel my order", "cancel the drink"])("leaves alone: %s", (t) => expect(decide(t, s).kind).not.toBe("cancel"));
+  it("drops the summary, not the earlier order, when a summary is waiting", () =>
+    expect(decide("cancel it", { ...s, hasPendingPreview: true }).kind).toBe("discard_preview"));
+});
