@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { cart, cartItem, order, orderConfirmation, orderEvent, orderItem, restaurant } from "../db/schema";
+import { cart, cartItem, groupCart, order, orderConfirmation, orderEvent, orderItem, restaurant } from "../db/schema";
 import {
   assertOrderable, assertWithinLimit, cartHash, loadCart, lockCart, toCartView, type CartView, type LoadedCart, type RequestLimits,
 } from "./cart";
@@ -103,6 +103,7 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string,
     await tx.insert(orderEvent).values({ orderId, status: "PLACED", at: now });
     await tx.delete(cartItem).where(eq(cartItem.userId, userId));
     await tx.update(cart).set({ restaurantId: null, updatedAt: now }).where(eq(cart.userId, userId));
+    await tx.update(groupCart).set({ closedAt: now, orderId }).where(and(eq(groupCart.hostUserId, userId), isNull(groupCart.closedAt)));
     return { orderId };
   });
 

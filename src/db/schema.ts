@@ -185,6 +185,46 @@ export const requestCounter = pgTable("request_counter", {
   windowStart: ts("window_start").notNull(),
 });
 
+// ---------- Group orders: friends add to the host's cart through a link ----------
+
+export const groupCart = pgTable(
+  "group_cart",
+  {
+    /** Random, and the only thing needed to join. */
+    id: text("id").primaryKey(),
+    hostUserId: text("host_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: ts("expires_at").notNull(),
+    closedAt: ts("closed_at"),
+    orderId: text("order_id").references(() => order.id),
+  },
+  (t) => [uniqueIndex("group_one_open_per_host").on(t.hostUserId).where(sql`${t.closedAt} is null`)],
+);
+
+/** A friend. No account: a secret in their browser's cookie, stored here as a hash. */
+export const groupMember = pgTable(
+  "group_member",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id").notNull().references(() => groupCart.id, { onDelete: "cascade" }),
+    secretHash: text("secret_hash").notNull(),
+    name: text("name").notNull(),
+    diet: dietEnum("diet").notNull(),
+    allergens: text("allergens").array().notNull(),
+  },
+  (t) => [index("group_member_group_idx").on(t.groupId)],
+);
+
+/** Who asked for what. The dishes themselves are in the host's cart. */
+export const groupItem = pgTable(
+  "group_item",
+  {
+    memberId: text("member_id").notNull().references(() => groupMember.id, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dish.id),
+    quantity: integer("quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.dishId] })],
+);
+
 // ---------- Genie chat ----------
 
 export const chatThread = pgTable(

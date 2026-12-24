@@ -6,7 +6,7 @@ import { getAuth } from "./auth";
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
   UNAUTHENTICATED: 401, INVALID_INPUT: 400, QUANTITY_INVALID: 400, RATE_LIMITED: 429,
-  RESTAURANT_NOT_FOUND: 404, DISH_NOT_FOUND: 404, ORDER_NOT_FOUND: 404, CONFIRMATION_NOT_FOUND: 404,
+  RESTAURANT_NOT_FOUND: 404, DISH_NOT_FOUND: 404, ORDER_NOT_FOUND: 404, CONFIRMATION_NOT_FOUND: 404, GROUP_CLOSED: 410,
   ALLERGEN_BLOCKED: 422, DIET_BLOCKED: 422, BUDGET_EXCEEDED: 422, OUT_OF_DELIVERY_AREA: 422,
 };
 
@@ -58,6 +58,27 @@ export function userRoute<P = Record<string, never>>(handler: Handler<P>, option
       if (!userId) throw new DomainError("UNAUTHENTICATED", "Sign in first.", options.loginOnly ? "Use the Twiggy web app." : "Sign in, or send a valid bearer token.");
       const result = await handler({ db, userId, request, params: await context.params });
       return result instanceof Response ? result : Response.json(result);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  };
+}
+
+const GROUP_COOKIE = "twiggy_group";
+type GroupHandler = (args: { db: Db; groupId: string; secret: string | null; ip: string; request: Request; setSecret: (s: string) => void }) => Promise<unknown>;
+
+/** Wraps a route used by friends in a group order, who have no account. */
+export function groupRoute(handler: GroupHandler) {
+  return async (request: Request, context: Context<{ id: string }>): Promise<Response> => {
+    try {
+      const { id } = await context.params;
+      const secret = new RegExp(`(?:^|;\\s*)${GROUP_COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
+      const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+      let issued = "";
+      const result = await handler({ db: await getDb(), groupId: id, secret, ip, request, setSecret: (s) => { issued = s; } });
+      const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+      // The path keeps each group's cookie apart.
+      return Response.json(result, issued ? { headers: { "Set-Cookie": `${GROUP_COOKIE}=${issued}; Path=/api/group/${encodeURIComponent(id)}; Max-Age=86400; HttpOnly; SameSite=Lax${secure}` } } : undefined);
     } catch (error) {
       return errorResponse(error);
     }

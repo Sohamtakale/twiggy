@@ -18,7 +18,10 @@ export function createAuth(db: Db) {
     trustedOrigins: process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : [],
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: { enabled: true, minPasswordLength: 8 }, // hashed with scrypt by Better Auth
-    rateLimit: { storage: "database" },
+    rateLimit: {
+      storage: "database",
+      customRules: { "/sign-up/email": { window: 60, max: 30 } }, // guests on one Wi-Fi share an address; sign-in stays strict
+    },
     telemetry: { enabled: false },
   });
 }

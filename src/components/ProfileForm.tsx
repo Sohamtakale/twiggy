@@ -1,10 +1,9 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { api, messageOf } from "@/lib/client";
+import { ALLERGEN_NAMES as ALLERGENS, DIET_NAMES as DIETS } from "@/lib/diets";
 import { useReady } from "@/lib/ready";
 
-const DIETS = [["veg", "Vegetarian"], ["jain", "Jain"], ["eggetarian", "Eggetarian"], ["nonveg", "Everything"]] as const;
-const ALLERGENS = [["dairy", "Dairy"], ["gluten", "Gluten"], ["soy", "Soy"], ["peanut", "Peanut"], ["tree_nut", "Tree nuts"], ["egg", "Egg"], ["shellfish", "Shellfish"]] as const;
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 type Values = { diet: string; allergens: string[]; city: string; addressLine: string; budget: number | null };
 
