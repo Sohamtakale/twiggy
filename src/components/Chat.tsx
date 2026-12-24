@@ -3,21 +3,25 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Cart, GenieEvent, Preview, ToolEvent, TurnInput } from "@/agent/types";
 import { toSnake } from "@/lib/case";
+import type { Moment } from "@/domain/moment";
 import { api, messageOf } from "@/lib/client";
+import { useReady } from "@/lib/ready";
+import { canListen, hush, listen, speak } from "@/lib/voice";
 import { CartPanel } from "./CartPanel";
 import { DishCards } from "./DishCards";
+import { GroupPanel } from "./GroupPanel";
 import { OrderTracker } from "./OrderTracker";
 
 type Message = { id: string; role: "user" | "assistant"; text: string; events: GenieEvent[] };
 type Props = {
   initial: { threadId: string; pendingConfirmationId: string | null; messages: Message[] } | null;
   initialCart: Cart;
+  moment: Moment;
   profile: { diet: string; allergens: string[]; city: string };
 };
-const STARTERS = ["Something spicy under ₹300, in 30 minutes", "Kuch halka sa, bina dairy", "Dinner for two", "A dessert under ₹150"];
 const DIET = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Eats everything" } as Record<string, string>;
 
-export function Chat({ initial, initialCart, profile }: Props) {
+export function Chat({ initial, initialCart, moment, profile }: Props) {
   const [messages, setMessages] = useState<Message[]>(initial?.messages ?? []);
   const [threadId, setThreadId] = useState(initial?.threadId);
   const [pendingId, setPendingId] = useState(initial?.pendingConfirmationId ?? null);
@@ -25,6 +29,8 @@ export function Chat({ initial, initialCart, profile }: Props) {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  const ready = useReady();
+  const [stopListening, setStopListening] = useState<(() => void) | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -47,8 +53,11 @@ export function Chat({ initial, initialCart, profile }: Props) {
     }));
   }
 
-  async function send(input: TurnInput, shown: string) {
+  /** `aloud` reads the reply out, for people who spoke their message. */
+  async function send(input: TurnInput, shown: string, aloud = false) {
     if (busy) return;
+    hush();
+    let reply = "";
     setBusy(true); setError(""); setPendingId(null); setCartOpen(false);
     const id = crypto.randomUUID();
     setMessages((all) => [...all, { id: `${id}-u`, role: "user", text: shown, events: [] }, { id, role: "assistant", text: "", events: [] }]);
@@ -68,9 +77,10 @@ export function Chat({ initial, initialCart, profile }: Props) {
           const e = JSON.parse(part.slice(6));
           if (e.type === "thread") setThreadId(e.threadId);
           else if (e.type === "error") throw new Error(e.message);
-          else apply(id, e);
+          else { if (e.type === "text") reply += e.delta; apply(id, e); }
         }
       }
+      if (aloud) speak(reply);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Genie could not be reached. Check your connection and try again.");
       setMessages((all) => all.filter((m) => m.id !== id || m.text || m.events.length));
@@ -79,7 +89,16 @@ export function Chat({ initial, initialCart, profile }: Props) {
       box.current?.focus();
     }
   }
-  const say = (text: string) => send({ kind: "message", text }, text);
+  const say = (text: string, aloud = false) => send({ kind: "message", text }, text, aloud);
+  function talk() {
+    if (stopListening) return stopListening();
+    hush(); setError("");
+    const stop = listen({
+      text: setDraft, error: setError,
+      done: (text) => { setStopListening(null); setDraft(""); if (text) void say(text, true); },
+    });
+    setStopListening(() => stop);
+  }
   function submit(e: FormEvent) { e.preventDefault(); const text = draft.trim(); if (text && !busy) { setDraft(""); void say(text); } }
 
   async function setQuantity(dishId: string, quantity: number) {
@@ -92,6 +111,7 @@ export function Chat({ initial, initialCart, profile }: Props) {
 
   const count = cart.items.reduce((n, i) => n + i.quantity, 0);
   const last = messages.at(-1);
+  const orders = messages.filter((m) => m.events.some((e) => e.type === "order")).length;
   return (
     <div className="app">
       <header className="bar">
@@ -102,8 +122,8 @@ export function Chat({ initial, initialCart, profile }: Props) {
       <main className="talk">
         <div className="messages" aria-live="polite" aria-busy={busy}>
           {messages.length === 0 && (
-            <div className="welcome"><h1>What are you hungry for?</h1><p className="lead">Type it any way you like, in English or Hinglish.</p>
-              <div className="chips">{STARTERS.map((s) => <button key={s} className="chip" onClick={() => say(s)}>{s}</button>)}</div></div>
+            <div className="welcome"><h1>What are you hungry for?</h1><p className="lead">{moment.line} Tell Genie in English or Hinglish.</p>{moment.hasWeather && <small><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></small>}
+              <div className="chips">{moment.suggestions.map((s) => <button key={s} className="chip" onClick={() => say(s)}>{s}</button>)}</div></div>
           )}
           {messages.map((m) => m.role === "user" ? <p key={m.id} className="bubble user">{m.text}</p> : (
             <Reply key={m.id} message={m} live={busy && m === last} latest={m === last} busy={busy} pendingId={pendingId} onSay={say}
@@ -113,13 +133,16 @@ export function Chat({ initial, initialCart, profile }: Props) {
           <div ref={end} />
         </div>
         <form className="composer" onSubmit={submit}>
-          <input ref={box} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} aria-label="Message Genie" placeholder="Chicken biryani for two" autoFocus />
+          <input ref={box} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} aria-label="Message Genie" placeholder={stopListening ? "Listening…" : "Chicken biryani for two"} autoFocus />
+          {ready && canListen() && <button type="button" className={`button quiet mic ${stopListening ? "on" : ""}`} onClick={talk} disabled={busy} aria-pressed={stopListening !== null} aria-label={stopListening ? "Stop listening" : "Speak your order"}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></button>}
           <button className="button" disabled={busy || !draft.trim()}>Send</button>
         </form>
         <button className="cart-toggle" onClick={() => setCartOpen(!cartOpen)} aria-expanded={cartOpen}>{count ? `Cart: ${count} item${count > 1 ? "s" : ""}, ₹${cart.total}` : "Cart is empty"}</button>
       </main>
       <aside className={`cart ${cartOpen ? "open" : ""}`} aria-label="Cart">
         <CartPanel cart={cart} busy={busy} onQuantity={setQuantity} onCheckout={() => send({ kind: "checkout" }, "Check out my cart")} />
+        <GroupPanel hasItems={count > 0} orders={orders} onCart={(c) => setCart(toSnake(c) as Cart)} />
       </aside>
     </div>
   );
