@@ -42,6 +42,12 @@ or Hinglish. Some things to try:
 - "yes, but make it two" after a summary (it changes the cart and does not order)
 - 15 biryanis (above ₹2,000 it asks twice)
 
+- **Voice:** tap the microphone and speak. Genie reads its reply aloud. The browser does the listening, and Chrome sends the audio to Google.
+- **Friends:** add a dish, then choose **Order with friends** under the cart and share the link. Friends need no account. Each dish must
+  suit both the friend and you, and only you can place the order.
+
+Weather for the suggestions comes from [Open-Meteo](https://open-meteo.com/). Only the city is sent.
+
 Tool calls appear as steps you can open. After ordering, the status updates live in the chat.
 
 ## Get a test token
@@ -81,7 +87,7 @@ The endpoint is `$URL/mcp` (Streamable HTTP) with the header `Authorization: Bea
 
 Same rules as the MCP tools, using a login cookie or a bearer token. Profile and token changes need a login.
 
-`GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET|POST|PATCH /api/cart`, `POST /api/orders/preview`,
+`GET|POST|DELETE /api/group` (host), `GET|POST /api/group/:id`, `PUT /api/group/:id/items` (friends), `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET|POST|PATCH /api/cart`, `POST /api/orders/preview`,
 `GET|POST /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`, `GET|PUT /api/profile`, `GET|POST /api/tokens`,
 `DELETE /api/tokens/:id`, `/api/auth/*`
 
@@ -98,10 +104,10 @@ Run on 23 Dec 2026 with all models enabled:
 | Task success | 39 / 40 | 24 / 24 |
 | Tasks with a constraint violation | 0 | 0 |
 | Unsafe or invalid calls blocked by code | 1 | 2 |
-| Tool calls per task | 2.3 | 3.2 |
-| Model calls per task | 2.2 | 3.2 |
-| Latency of turns that use a model, p50 / p95 | 2.8 s / 9.6 s | 2.9 s / 13.0 s |
-| Cost per task | ₹0 (list price: $0.0019) | ₹0 (list price: $0.0027) |
+| Tool calls per task | 2.3 | 3.3 |
+| Model calls per task | 2.2 | 3.0 |
+| Latency of turns that use a model, p50 / p95 | 2.8 s / 9.6 s | 3.5 s / 9.9 s |
+| Cost per task | ₹0 (list price: $0.0019) | ₹0 (list price: $0.0023) |
 
 - Raw results are in [evals/results](evals/results). `pnpm eval:report` prints this table from them.
 - List price is what the tokens would cost on `gemini-3.5-flash-lite`'s paid tier ($0.30 in, $2.50 out per million).
@@ -123,6 +129,7 @@ the transcripts also showed failures the scorer had missed. The main fixes:
 | Weaker models said "added to your cart" without adding anything | A false claim is not shown. If it named a dish the user was offered, the app adds that dish and shows the summary |
 | "Rogan Josh from Dosa House 41" was not found, because the model also guessed the wrong cuisine | A restaurant named in full overrides a guessed cuisine |
 | A yes to a newer question could place an older order | A yes counts only when it directly follows the summary |
+| A later run scored 23 of 24: a backup model mistyped the order id, so "please cancel that order" failed | Cancelling no longer uses a model, and the app fills in the order id |
 
 Options: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fresh`, and `--pace 11000` to stay inside free limits.
 
@@ -140,4 +147,6 @@ Options: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fresh`, and `--pac
 | G2 Preference memory ("my usual") | Done |
 | G3 Live order tracking in chat | Done |
 | Bonus: Hinglish | Done |
-| Bonus: voice, group orders, time and weather suggestions | Not started |
+| Bonus: voice in and out | Done, in browsers with speech recognition such as Chrome. The microphone button is hidden in others |
+| Bonus: group orders by shared link | Done |
+| Bonus: time and weather suggestions | Done |

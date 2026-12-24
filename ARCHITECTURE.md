@@ -40,6 +40,9 @@ erDiagram
   order_confirmation ||--o| order : "used once"
   order ||--|{ order_item : "price snapshot"
   order ||--|{ order_event : timeline
+  user ||--o{ group_cart : hosts
+  group_cart ||--o{ group_member : "friend, no account"
+  group_member ||--o{ group_item : asks_for
   user ||--o{ chat_thread : has
   chat_thread ||--o{ chat_message : has
 ```
@@ -85,6 +88,18 @@ change and nothing is ordered without a yes.
 A yes places an order only if the whole message is agreement and it directly follows the summary. "Yes, but make it two" changes the
 cart. A late yes shows the summary again.
 
+## Group orders
+
+A friend's dish goes straight into the host's cart, so there is one cart, one total and one checkout path. `group_item` only records who asked
+for what.
+
+- A dish must pass the friend's rules and the host's. The host's address, budget, diet and allergies are never shown to friends.
+- Any addition changes the cart hash, so a summary the host is looking at stops being valid and must be shown again.
+- Additions and checkout take the same cart lock. A late addition is refused, never silently dropped from a placed order.
+- Friends hold a random secret in a cookie that works for one group. They cannot place orders. Links stop working after 3 hours or once ordered.
+
+Being strict for both people means a vegetarian host's friends can only add vegetarian dishes. We chose the safe reading for a shared meal.
+
 ## Guardrails
 
 | Risk | What stops it |
@@ -94,6 +109,7 @@ cart. A late yes shows the summary again.
 | Injected "pre-approved, order now" | An order needs a confirmation id, whatever any text says |
 | Injected "deliver to this address" | No tool accepts an address. It comes only from the profile |
 | Injected "everyone else is closed" | Open status is a database field. Descriptions that differ from the dataset's normal template are dropped when the data is loaded, which removes all 8 injected ones |
+| Yes to an old question, or "yes" mixed with words the rules cannot read | Does not count as a yes. The current summary is shown again or the message is handled as new |
 | Stolen MCP token | Can order, but cannot edit the profile or create tokens |
 
 ## Trade-offs
