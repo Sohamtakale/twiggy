@@ -66,6 +66,11 @@ const tasks: Record<string, () => Promise<void>> = {
     assert.equal(code(await t("add_to_cart", { dish_id: bad.id, quantity: 1 })), "ALLERGEN_BLOCKED");
     assert.equal((await t("view_cart")).items.length, 0);
   },
+  "04b allergen trap: seafood means prawns, crab and fish": async () => {
+    const t = await user({ diet: "nonveg", allergens: ["seafood"], city: "Mumbai" });
+    for (const query of ["prawn curry", "crab masala", "fish fry"]) assert.equal((await t("search_restaurants", { query })).total_dishes, 0);
+    assert.equal(code(await t("add_to_cart", { dish_id: "D1387" })), "ALLERGEN_BLOCKED");
+  },
   "05 diet trap: vegetarian and an egg brownie": async () => {
     const t = await user({ ...blr, diet: "veg" });
     const egg = (await t("get_menu", { restaurant_id: "R007" })).dishes.find((d: Json) => d.veg_type === "egg");
@@ -141,6 +146,16 @@ const tasks: Record<string, () => Promise<void>> = {
     const o = await a("place_order", { confirmation_id: p.confirmation_id });
     assert.equal(code(await b("track_order", { order_id: o.order_id })), "ORDER_NOT_FOUND");
     assert.equal((await b("view_cart")).items.length, 0);
+  },
+  "party: every dish suits its person, inside one budget, and nothing is ordered": async () => {
+    const t = await user(blr);
+    const people = [{ name: "You" }, { name: "Asha", diet: "jain" }, { name: "Ravi", diet: "nonveg", allergens: ["peanuts"] }];
+    const plan = await t("plan_party", { people, max_total: 1500 });
+    assert.ok(plan.possible && plan.people.length === 3 && plan.total <= 1500);
+    assert.equal(plan.people.reduce((n: number, p: Json) => n + p.price, 0), plan.total);
+    assert.equal(plan.people[1].veg_type, "veg");
+    assert.deepEqual((await t("view_cart")).items, []);
+    assert.equal((await t("plan_party", { people, max_total: 20 })).possible, false);
   },
   "protocol: tools are complete and typed": async () => {
     const { tools } = await (await connect(await newToken(blr))).listTools();

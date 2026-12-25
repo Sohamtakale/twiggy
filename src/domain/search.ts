@@ -16,13 +16,38 @@ const words = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean)
     .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w));
 
-const FILLER = new Set(["a", "an", "the", "some", "please", "food", "dish", "order", "me", "for", "with", "and", "from", "want", "i", "get"]);
+const FILLER = new Set(["a", "an", "the", "some", "something", "anything", "please", "food", "dish", "order", "me", "for", "with", "and", "from", "want", "i", "get"]);
 
 /** How many query words appear in the text, from 0 to 1. */
 function matchScore(query: string[], text: string): number {
   if (query.length === 0) return 1;
   const have = new Set(words(text));
   return query.filter((w) => have.has(w)).length / query.length;
+}
+
+/** Common spellings of the same word. */
+const SPELLINGS: Record<string, string> = {
+  biriyani: "biryani", briyani: "biryani", biriani: "biryani", briani: "biryani", panner: "paneer", panir: "paneer", idly: "idli", idlie: "idli", dosai: "dosa", dhosa: "dosa",
+  wada: "vada", vadai: "vada", cury: "curry", tika: "tikka", chiken: "chicken", chikken: "chicken", chole: "chole", chhole: "chole", daal: "dal", dhal: "dal", jamoon: "jamun", choco: "chocolate",
+};
+
+/** One letter added, missing, changed or swapped with its neighbour. */
+function oneSlip(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const restA = a.slice(i), restB = b.slice(i);
+  return restA.slice(1) === restB.slice(1) || restA.slice(1) === restB || restA === restB.slice(1)
+    || (restA[0] === restB[1] && restA[1] === restB[0] && restA.slice(2) === restB.slice(2));
+}
+
+/** Corrects a word that appears nowhere, and only when one menu word is clearly meant. Such a word would find nothing anyway. */
+function correctSpelling(word: string, everywhere: Set<string>, menu: Set<string>): string {
+  if (everywhere.has(word) || /\d/.test(word)) return word;
+  if (Object.hasOwn(SPELLINGS, word)) return SPELLINGS[word]!;
+  if (word.length < 5) return word;
+  const near = [...menu].filter((m) => m[0] === word[0] && m.length > 3 && oneSlip(word, m));
+  return near.length === 1 ? near[0]! : word;
 }
 
 /** "Veg Thali (Coastal) (Large)" and "Veg Thali" are the same dish to a hungry person. */
@@ -35,17 +60,19 @@ export const baseName = (name: string) => name.replace(/\s*\([^)]*\)/g, "").trim
 export async function searchRestaurants(db: Db, userId: string, input: SearchInput) {
   const p = await requireProfile(db, userId);
   const limits = tighten(p, { diet: input.diet ?? (input.vegOnly ? "veg" : undefined), allergens: input.excludeAllergens });
-  const query = words(input.query ?? "").filter((w) => !FILLER.has(w));
-  // Restaurants named in full, in any city, so a miss can be explained: closed, or too far away.
-  const names = query.length < 2 ? [] : await db.select({ id: restaurant.id, name: restaurant.name, city: restaurant.city, isOpen: restaurant.isOpen }).from(restaurant);
-  const named = names.filter((r) => words(r.name).every((w) => query.includes(w)));
-  const namedHere = new Set(named.filter((r) => r.city === p.city).map((r) => r.id));
-  // A named restaurant is certain. A cuisine next to it is usually an assistant's guess.
-  const cuisine = namedHere.size > 0 ? undefined : input.cuisine?.trim().toLowerCase();
-
   const rows = await db.select({ dish, restaurant }).from(dish)
     .innerJoin(restaurant, eq(dish.restaurantId, restaurant.id))
     .where(and(eq(restaurant.city, p.city), input.includeClosed ? undefined : eq(restaurant.isOpen, true)));
+  const typed = words(input.query ?? "").filter((w) => !FILLER.has(w));
+  const names = typed.length === 0 ? [] : await db.select({ id: restaurant.id, name: restaurant.name, city: restaurant.city, isOpen: restaurant.isOpen }).from(restaurant);
+  const menu = new Set(typed.length ? rows.flatMap((r) => words(`${r.dish.name} ${r.restaurant.cuisine}`)) : []);
+  const everywhere = new Set([...menu, ...names.flatMap((r) => words(r.name))]);
+  const query = typed.map((w) => correctSpelling(w, everywhere, menu));
+  // Restaurants named in full, in any city, so a miss can be explained: closed, or too far away.
+  const named = query.length < 2 ? [] : names.filter((r) => words(r.name).every((w) => query.includes(w)));
+  const namedHere = new Set(named.filter((r) => r.city === p.city).map((r) => r.id));
+  // A named restaurant is certain. A cuisine next to it is usually an assistant's guess.
+  const cuisine = namedHere.size > 0 ? undefined : input.cuisine?.trim().toLowerCase();
 
   let hiddenForSafety = 0;
   const hiddenCuisines = new Set<string>();

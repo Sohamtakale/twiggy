@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 
 // Works with or without a model: when none is available Genie offers cards to tap.
 test("a guest orders by chat and follows the delivery", async ({ page }, info) => {
@@ -110,4 +110,40 @@ test("a friend joins by link, and the host sees their dish", async ({ page, brow
   await page.getByRole("button", { name: "Review order" }).click();
   await page.getByRole("button", { name: /^Place order for/ }).click();
   await expect(friend.getByRole("heading", { name: "Your friend placed the order" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("a returning guest orders again, and a changed cart takes the old bill away", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try as a guest" }).click();
+  await page.getByText("Everything", { exact: true }).click();
+  await page.getByLabel("Delivery address").fill("12 MG Road, near the metro");
+  await page.getByRole("button", { name: "Start ordering" }).click();
+  await expect(page.getByRole("heading", { name: "What are you hungry for?" })).toBeVisible();
+  await page.request.post("/api/cart", { data: { dishId: "D0001" } });
+  await page.reload();
+  const cart = page.getByRole("button", { name: /^Cart: / });
+  const openCart = async () => { if (await cart.isVisible()) await cart.click(); };
+  await openCart();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await page.getByRole("button", { name: /^Place order for/ }).click();
+  await expect(page.getByText(/is placed/)).toBeVisible();
+  await expect(page.getByText(/min away/)).toBeVisible();
+
+  await page.goto("/profile");
+  await page.locator(".orders summary").first().click();
+  await expect(page.locator(".orders .ticket-line")).toContainText("Mysore Masala Dosa");
+  await page.getByRole("button", { name: "Order again" }).click();
+  await page.waitForURL(/\/chat/);
+  await expect(page.getByRole("dialog")).toContainText("₹343");
+  await page.getByRole("button", { name: "Change something" }).click();
+  await expect(page.getByRole("button", { name: "Place order for ₹343" })).toBeVisible();
+  await openCart();
+  await page.getByRole("button", { name: /^One more / }).click();
+  await expect(page.getByRole("button", { name: /^Place order for/ })).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await expect(page.getByText("You were signed out")).toBeVisible();
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { name: "This plate is empty" })).toBeVisible();
 });

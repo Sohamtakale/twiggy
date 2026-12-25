@@ -22,6 +22,7 @@ export const addBody = limitsBody.extend({
 });
 export const updateBody = limitsBody.extend({ dishId: z.string(), quantity: z.number().int() });
 export const groupItemBody = z.object({ dishId: z.string().max(12), quantity: z.number().int() });
+export const againBody = z.object({ replaceCart: z.boolean().default(false) });
 export const placeBody = z.object({ confirmationId: z.string() });
 export const tokenBody = z.object({ label: z.string().trim().min(1).max(60).default("MCP client") });
 export const chatBody = z.object({

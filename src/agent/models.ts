@@ -21,7 +21,7 @@ export type Candidate = {
 export type UsageRecord = { model: string; ok: boolean; error: string | null; inputTokens: number; outputTokens: number; durationMs: number };
 
 /** Reads one key or several, separated by commas. */
-const keysIn = (value: string | undefined) => [...new Set((value ?? "").split(",").map((k) => k.trim()).filter(Boolean))];
+export const keysIn = (value: string | undefined) => [...new Set((value ?? "").split(",").map((k) => k.trim()).filter(Boolean))];
 
 /**
  * Ordered by quality and speed for this task. Only providers with a key are included.

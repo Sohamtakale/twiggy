@@ -33,7 +33,7 @@ as the provider asks, and the same model goes on with the next key at once. If e
 limits per project and Groq per organisation, so extra keys from the same one add nothing.
 
 Checks: `pnpm typecheck`, `pnpm test`, `pnpm build`. With the app running, `pnpm test:contract [url]` runs 15 ordering
-tasks plus protocol and security checks through a real MCP client, and `E2E_URL=<url> pnpm test:e2e` orders through the web app
+tasks plus party, protocol and security checks through a real MCP client, and `E2E_URL=<url> pnpm test:e2e` orders through the web app
 in Chrome, at desktop and phone size.
 
 ## Try Genie
@@ -47,8 +47,27 @@ or Hinglish. Some things to try:
 - 15 biryanis (above ₹2,000 it asks twice)
 
 - **Voice:** tap the microphone and speak. Genie reads its reply aloud. The browser does the listening, and Chrome sends the audio to Google.
+- **Call Genie:** a hands-free call. Genie listens, answers aloud and listens again. Tap the lamp to interrupt. The bill is shown and read out, and only a
+  plain "yes" orders. The microphone is closed while Genie speaks, so it cannot answer itself. With a Google or Groq key the
+  replies use a natural voice (Gemini, or Orpheus on Groq), so their text goes to that company. Without one, or at its limit, the browser's own voice
+  speaks. For Orpheus, accept its terms once in the Groq console, and choose the speaker with `GENIE_VOICE`.
+- **Party Genie:** choose **Feeding a group?**, or tell Genie who is eating. It finds one restaurant with a dish that suits each person, inside one budget,
+  and the bill shows what each person pays. If no plan is possible it says who or what blocks it.
+- **Snap a craving:** pick a photo of a dish and Genie finds it on the menus. It needs a Google key, and the button is hidden without one.
+  The photo is made smaller in the browser, sent to Google to be named, and not stored by Twiggy.
+- **Order again:** past orders are in your profile.
 - **Friends:** add a dish, then choose **Order with friends** under the cart and share the link. Friends need no account. Each dish must
   suit both the friend and you, and only you can place the order.
+
+**[Break the Genie](https://twiggy-beige.vercel.app/break)** runs nine real attacks on the server and shows each call and answer: a forged confirmation, one yes used
+twice, five orders at once, a changed cart, a hidden allergy, a relaxed diet, an injected menu, someone else's order, and a large order with one yes.
+Each result is read from the database, not written in advance. You can also type your own attack.
+
+**Setting up:** search your street, tap the map or drag the pin. An address more than 40 km from every city we serve is refused, so "Baramati" cannot pass as
+Bengaluru.
+
+Address search is [Photon](https://photon.komoot.io) and the map is [OpenStreetMap](https://www.openstreetmap.org/copyright), called from your browser. They receive the
+street or pin, never the flat number. If they are down, you can still save a typed address.
 
 Weather for the suggestions comes from [Open-Meteo](https://open-meteo.com/). Only the city is sent.
 
@@ -75,6 +94,12 @@ The endpoint is `$URL/mcp` (Streamable HTTP) with the header `Authorization: Bea
 { "mcpServers": { "twiggy": { "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
 ```
 
+**VS Code** (`.vscode/mcp.json`):
+
+```json
+{ "servers": { "twiggy": { "type": "http", "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+```
+
 **MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, then enter the URL and the bearer token.
 
 | Tool | Purpose |
@@ -84,6 +109,7 @@ The endpoint is `$URL/mcp` (Streamable HTTP) with the header `Authorization: Bea
 | `add_to_cart`, `update_cart_item`, `view_cart` | Cart changes. Quantity 0 removes a dish |
 | `preview_order` | Final check. Returns a `confirmation_id` valid for 10 minutes |
 | `place_order` | Needs that id. Above ₹2,000 it asks for a second confirmation |
+| `plan_party` | One restaurant and a dish for each person, inside one budget. It only plans |
 | `track_order`, `cancel_order` | Status, and cancelling before preparation starts |
 | `get_preferences` | Profile and usual dishes |
 
@@ -91,7 +117,7 @@ The endpoint is `$URL/mcp` (Streamable HTTP) with the header `Authorization: Bea
 
 Same rules as the MCP tools, using a login cookie or a bearer token. Profile and token changes need a login.
 
-`GET|POST|DELETE /api/group` (host), `GET|POST /api/group/:id`, `PUT /api/group/:id/items` (friends), `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET|POST|PATCH /api/cart`, `POST /api/orders/preview`,
+`POST /api/party` (plan), `POST /api/party/accept`, `POST /api/orders/:id/again`, `POST /api/snap`, `POST /api/break`, `GET|POST|DELETE /api/group` (host), `GET|POST /api/group/:id`, `PUT /api/group/:id/items` (friends), `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET|POST|PATCH /api/cart`, `POST /api/orders/preview`,
 `GET|POST /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`, `GET|PUT /api/profile`, `GET|POST /api/tokens`,
 `DELETE /api/tokens/:id`, `/api/auth/*`
 
@@ -99,7 +125,8 @@ Same rules as the MCP tools, using a login cookie or a bearer token. Profile and
 
 `pnpm eval` runs conversations through Genie from start to finish: a new user, the first message, then replies such as "yes". Scoring uses
 the cart, the orders and the tool calls, not another model. The two sets are the 40 intents from the dataset and
-[24 harder conversations](evals/adversarial.json): injected restaurants, false approvals, allergy and budget traps, changes of mind.
+[31 harder conversations](evals/adversarial.json): injected restaurants, false approvals, allergy and budget traps, changes of mind.
+The table is from a run made before the last seven of those were added.
 
 Run on 25 Dec 2026 with all models enabled:
 
@@ -137,6 +164,17 @@ the transcripts also showed failures the scorer had missed. The main fixes:
 | A later run scored 23 of 24: a backup model mistyped the order id, so "please cancel that order" failed | Cancelling no longer uses a model, and the app fills in the order id |
 | A repeat of the 40 intents scored 37. Genie listed dishes instead of choosing one, answered "get me the closest one" with new options, and said "Adding it to your cart" without doing so | The app now takes the first good match when the model only lists them, adds the offered dish when the user leaves the choice to Genie, and treats "adding" as a claim to check |
 
+### Found by hand, after the evals looked good
+
+The evals above showed no safety violation. Then we chatted with the live site as a guest with a seafood allergy. Genie wrote "I cannot add prawn curry" and added it.
+
+- **Why:** "seafood" is not one of the dataset's allergen words, so no rule matched prawns. The model noticed, but the step that picks a dish when the
+  model only lists them then added the one it had just refused.
+- **What we changed:** everyday words now map to real allergens (seafood to shellfish and fish, curd to dairy, atta to gluten). Saved profiles are read the
+  same way. A dish the reply refuses is never added.
+- **How it stays fixed:** [tests/safety.test.ts](tests/safety.test.ts), seven new conversations and a contract check. 68 of the first 93 safety cases failed
+  before the change. The same pass fixed missed limits ("can't spend over 300"), vegan requests and common spelling slips.
+
 ### A plain agent, without Genie
 
 `pnpm eval:plain [url]` gives 15 of these tasks to an agent that has only a one-line prompt and the MCP tools over HTTP. It shows what the server
@@ -172,3 +210,9 @@ Options for `pnpm eval`: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fr
 | Bonus: voice in and out | Done, in browsers with speech recognition such as Chrome. The microphone button is hidden in others |
 | Bonus: group orders by shared link | Done |
 | Bonus: time and weather suggestions | Done |
+| Bonus: Break the Genie | Done |
+| Bonus: Party Genie, with a split bill | Done |
+| Bonus: Call Genie | Done, in browsers with speech recognition |
+| Bonus: Snap a craving | Built and tested with a stand-in model. Not yet measured on real photos |
+
+Dish photos are credited on the [credits page](https://twiggy-beige.vercel.app/credits). They show the kind of dish, not the restaurant's own plate.

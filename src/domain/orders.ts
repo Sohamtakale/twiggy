@@ -3,12 +3,12 @@ import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { cart, cartItem, groupCart, order, orderConfirmation, orderEvent, orderItem, restaurant } from "../db/schema";
 import {
-  assertOrderable, assertWithinLimit, cartHash, loadCart, lockCart, toCartView, type CartView, type LoadedCart, type RequestLimits,
+  addToCart, assertOrderable, assertWithinLimit, cartHash, loadCart, lockCart, toCartView, type CartView, type LoadedCart, type RequestLimits,
 } from "./cart";
 import { tighten, type Constraints } from "./constraints";
 import { DomainError } from "./errors";
 import { requireProfile, type Profile } from "./profile";
-import { canCancel, timeline, type OrderStatus } from "./simulator";
+import { arrivesAt, canCancel, timeline, type OrderStatus } from "./simulator";
 
 export const HIGH_VALUE_LIMIT = 2000;
 export const CONFIRMATION_TTL_MS = 10 * 60 * 1000;
@@ -21,7 +21,7 @@ export type Preview = CartView & {
 };
 export type OrderView = {
   orderId: string; status: OrderStatus; restaurant: string; total: number; etaMinutes: number;
-  deliveryAddress: string; placedAt: Date; canCancel: boolean;
+  deliveryAddress: string; placedAt: Date; arrivesAt: Date; canCancel: boolean;
   items: { dishId: string; name: string; quantity: number; unitPrice: number }[];
   timeline: { status: OrderStatus; at: Date }[];
 };
@@ -138,7 +138,7 @@ async function readOrder(tx: Db, row: typeof order.$inferSelect): Promise<OrderV
   const events = await tx.select().from(orderEvent).where(eq(orderEvent.orderId, row.id)).orderBy(asc(orderEvent.at));
   return {
     orderId: row.id, status: row.status, restaurant: place!.name, total: row.total, etaMinutes: row.etaMinutes,
-    deliveryAddress: row.addressLine, placedAt: row.placedAt, canCancel: canCancel(row.status),
+    deliveryAddress: row.addressLine, placedAt: row.placedAt, arrivesAt: arrivesAt(row.placedAt, simulatorSpeed()), canCancel: canCancel(row.status),
     items: items.map((i) => ({ dishId: i.dishId, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice })),
     timeline: events.map((e) => ({ status: e.status, at: e.at })),
   };
@@ -156,12 +156,44 @@ export async function cancelOrder(db: Db, userId: string, orderId: string, now =
     const tx = raw as unknown as Db;
     const row = await advance(tx, userId, orderId, now);
     if (!canCancel(row.status)) {
-      throw new DomainError("CANCEL_NOT_ALLOWED", `This order is ${row.status} and can no longer be cancelled.`,
+      throw new DomainError("CANCEL_NOT_ALLOWED", row.status === "CANCELLED" ? "This order is already cancelled." : `This order is ${row.status.replaceAll("_", " ").toLowerCase()} and can no longer be cancelled.`,
         "Tell the user. Orders can be cancelled only before the kitchen starts preparing them.");
     }
     await tx.insert(orderEvent).values({ orderId, status: "CANCELLED", at: now });
     await tx.update(order).set({ status: "CANCELLED" }).where(eq(order.id, orderId));
     return readOrder(tx, { ...row, status: "CANCELLED" });
+  });
+}
+
+/**
+ * Puts a past order back in the cart, through the same checks as any other dish. What can no longer be
+ * ordered is left out and named. Nothing changes if nothing can be ordered.
+ */
+export async function reorder(db: Db, userId: string, orderId: string, replaceCart: boolean): Promise<{ cart: CartView; skipped: string[] }> {
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const [row] = await tx.select({ id: order.id }).from(order).where(and(eq(order.id, orderId), eq(order.userId, userId)));
+    if (!row) throw new DomainError("ORDER_NOT_FOUND", "This user has no order with that id.", "Check the order id.");
+    await lockCart(tx, userId);
+    if ((await loadCart(tx, userId)).rows.length > 0) {
+      if (!replaceCart) throw new DomainError("CART_RESTAURANT_CONFLICT", "The cart already has dishes in it.", "Ask the user whether to replace the cart, then retry with replaceCart true.");
+      await tx.delete(cartItem).where(eq(cartItem.userId, userId));
+      await tx.update(cart).set({ restaurantId: null }).where(eq(cart.userId, userId));
+    }
+    const skipped: string[] = [];
+    let result: CartView | null = null;
+    let refusal: DomainError | null = null;
+    for (const i of await tx.select().from(orderItem).where(eq(orderItem.orderId, orderId)).orderBy(asc(orderItem.dishId))) {
+      try {
+        result = await addToCart(tx, userId, { dishId: i.dishId, quantity: i.quantity });
+      } catch (e) {
+        if (!(e instanceof DomainError)) throw e;
+        refusal = e;
+        skipped.push(i.name);
+      }
+    }
+    if (!result) throw refusal!;
+    return { cart: result, skipped };
   });
 }
 

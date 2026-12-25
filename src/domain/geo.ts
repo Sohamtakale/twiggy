@@ -31,6 +31,15 @@ export function distanceKm(a: Point, b: Point): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+/** How far from a city's centre Twiggy delivers. */
+export const DELIVERY_KM = 40;
+
+/** The city that serves this point, or null when none does. */
+export function servedCity(p: Point): City | null {
+  const [city, km] = (Object.keys(CITIES) as City[]).map((c) => [c, distanceKm(p, CITIES[c])] as const).sort((a, b) => a[1] - b[1])[0]!;
+  return km <= DELIVERY_KM ? city : null;
+}
+
 export function travelMinutes(from: Point, to: Point): number {
   return Math.ceil(((distanceKm(from, to) * ROAD_FACTOR) / SPEED_KMH) * 60);
 }

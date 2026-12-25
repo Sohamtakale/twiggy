@@ -6,6 +6,7 @@ import { addToCart, updateCartItem, viewCart } from "../domain/cart";
 import type { Diet } from "../domain/constraints";
 import { DomainError } from "../domain/errors";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "../domain/orders";
+import { partyInput, planParty } from "../domain/party";
 import { getPreferences } from "../domain/profile";
 import { getMenu, searchRestaurants } from "../domain/search";
 import { toSnake } from "../lib/case";
@@ -110,6 +111,12 @@ export function createTwiggyServer(db: Db, userId: string): McpServer {
     description: "Cancel an order. Works only before the restaurant starts preparing it.",
     inputSchema: s.orderInput, outputSchema: s.orderOutput, annotations: { ...EDIT, destructiveHint: true },
   }, (a) => call("cancel_order", a, () => cancelOrder(db, userId, a.order_id)));
+
+  server.registerTool("plan_party", {
+    title: "Plan food for a group",
+    description: "Find one restaurant and a dish for each person that suits their diet and allergies, within one budget. Use it when people with different needs eat together. It only plans: to order, add each dish with add_to_cart, then preview_order. The user's own diet and allergies apply to every dish.",
+    inputSchema: s.partyPlanInput, outputSchema: s.partyPlanOutput, annotations: READ,
+  }, (a) => call("plan_party", a, () => planParty(db, userId, partyInput.parse({ people: a.people, maxTotal: a.max_total === undefined ? null : Math.floor(a.max_total) }))));
 
   server.registerTool("get_preferences", {
     title: "Get the user's preferences",

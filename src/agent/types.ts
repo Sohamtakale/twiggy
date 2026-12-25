@@ -1,11 +1,12 @@
 import type { z } from "zod";
 import type { Diet } from "../domain/constraints";
 import type { Lang } from "./phrases";
-import type { cartOutput, orderOutput, previewOutput, searchOutput } from "../mcp/schemas";
+import type { cartOutput, orderOutput, partyPlanOutput, previewOutput, searchOutput } from "../mcp/schemas";
 
 export type Cart = z.infer<typeof cartOutput>;
 export type Preview = z.infer<typeof previewOutput>;
 export type OrderInfo = z.infer<typeof orderOutput>;
+export type PartyInfo = z.infer<typeof partyPlanOutput>;
 export type SearchResult = z.infer<typeof searchOutput>;
 
 export type DishCard = {
@@ -45,6 +46,8 @@ export type GenieEvent =
   | ToolEvent
   | { type: "options"; dishes: DishCard[] }
   | { type: "suggestions"; items: string[] }
+  /** A plan for a group, with who it was made for. Using it sends the people again, never the dishes. */
+  | { type: "party"; plan: PartyInfo; ask: { people: { name: string; diet: string; allergens: string[] }[]; maxTotal: number | null } }
   | { type: "cart"; cart: Cart }
   | { type: "preview"; preview: Preview; secondStep: boolean }
   | { type: "order"; order: OrderInfo }

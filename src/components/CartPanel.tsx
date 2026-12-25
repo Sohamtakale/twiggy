@@ -1,13 +1,17 @@
 import type { Cart } from "@/agent/types";
+import { Thali } from "./Thali";
 
-export function CartPanel({ cart, busy, onQuantity, onCheckout }: { cart: Cart; busy: boolean; onQuantity: (dishId: string, quantity: number) => void; onCheckout: () => void }) {
+type Props = { cart: Cart; busy: boolean; onQuantity: (dishId: string, quantity: number) => void; onCheckout: () => void; onMenu: (restaurantId?: string) => void };
+
+export function CartPanel({ cart, busy, onQuantity, onCheckout, onMenu }: Props) {
   if (cart.items.length === 0) {
-    return <div className="cart-empty"><h2>Your cart</h2><p>Nothing here yet. Tell Genie what you feel like, and it will fill this in.</p></div>;
+    return <div className="cart-empty"><h2>Your cart</h2><Thali items={[]} /><p>An empty plate. Tell Genie what you feel like, or pick from a menu.</p><button className="button quiet" onClick={() => onMenu()}>Browse menus</button></div>;
   }
   return (
     <>
       <h2>Your cart</h2>
-      <p className="muted">{cart.restaurant?.name}</p>
+      <button className="link cart-place" onClick={() => onMenu(cart.restaurant?.id)}>{cart.restaurant?.name}, see menu</button>
+      <Thali items={cart.items.map((i) => ({ id: i.dish_id, name: i.name }))} />
       <ul className="cart-items">{cart.items.map((i) => (
         <li key={i.dish_id}>
           <span>{i.name}<small>₹{i.unit_price} each</small></span>

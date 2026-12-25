@@ -4,17 +4,17 @@ import type { Db } from "../db/client";
 import { getPreferences, type Preferences } from "../domain/profile";
 import { baseName } from "../domain/search";
 import { basicReply } from "./basic";
-import { claimIn, isGrounded, SentenceGate } from "./grounding";
+import { claimIn, isGrounded, refusals, SentenceGate } from "./grounding";
 import { AllModelsUnavailable, defaultChain, FailoverModel, type Candidate, type UsageRecord } from "./models";
 import { phrases } from "./phrases";
 import { decide } from "./policy";
 import { compactCart, compactSearch, contextBlock, SYSTEM_PROMPT } from "./prompt";
 import { connectTools, withLimits, type ToolOutcome, type Tools } from "./tools";
-import type { Cart, DishCard, GenieEvent, OrderInfo, Preview, SearchResult, ThreadState, TurnInput } from "./types";
-import { findLanguage, isBrowsing, isPureYes, normalize, understand } from "./understand";
+import type { Cart, DishCard, GenieEvent, OrderInfo, PartyInfo, Preview, SearchResult, ThreadState, TurnInput } from "./types";
+import { findLanguage, isBrowsing, isOnlyLooking, isPureYes, normalize, understand } from "./understand";
 
 /** The only tools a model may call. Previewing and placing orders are done by this file alone. */
-const MODEL_TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "cancel_order"];
+const MODEL_TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "cancel_order", "plan_party"];
 const MAX_STEPS = 6;
 
 export type Turn = {
@@ -174,6 +174,7 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   let cart = before;
   let found: DishCard[] = [];
   let nothingMatched = false;
+  let planned = false;
   let missed = false; // some search or add in this turn failed, so the user should choose what to do
   let said = "";
   const p = phrases[state.lang];
@@ -198,11 +199,13 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
     const clean = chunk.replace(/\s*\[?\bD\d{4}\b\]?|\*\*/g, ""); // no ids or markdown
     if (clean) { said += clean; t.emit({ type: "text", delta: clean }); }
   };
+  const looking = isOnlyLooking(text);
   const mayReplace = () => cart.items.length <= 1 || /\b(replace|new order|start over|instead|clear|naya)\b/.test(normalize(text));
 
   const execute = async (name: string, raw: Record<string, unknown>): Promise<string> => {
     const args = withLimits(name, name === "cancel_order" ? { order_id: state.activeOrderId } : raw, state.limits); // models mistype long ids
     if (name === "add_to_cart" && args.replace_cart && !mayReplace()) delete args.replace_cart;
+    if (looking && name === "add_to_cart") return "Not added. The user only asked to see dishes. Name two or three good ones and let them choose.";
     const r: ToolOutcome = await tools.call(name, args);
     if (!r.ok) missed = true;
     if (!r.ok) return `Refused (${r.error.code}): ${r.error.message} ${r.error.next_step ?? ""}`;
@@ -219,6 +222,16 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
         learn(cart);
         t.emit({ type: "cart", cart });
         return compactCart(cart);
+      case "plan_party": {
+        const plan = r.data as PartyInfo;
+        if (!plan.possible) { missed = true; for (const n of plan.problem?.match(/\d+/g) ?? []) known.add(Number(n)); return `No plan. ${plan.problem}`; }
+        planned = true;
+        known.add(plan.total);
+        for (const x of plan.people) known.add(x.price);
+        const people = (args.people as { name: string; diet?: string; allergens?: string[] }[]).map((x) => ({ name: x.name, diet: x.diet ?? "nonveg", allergens: x.allergens ?? [] }));
+        t.emit({ type: "party", plan, ask: { people, maxTotal: plan.max_total } });
+        return `Plan shown to the user: ${plan.restaurant?.name}, ₹${plan.total}, ${plan.eta_minutes} min. ${plan.people.map((x) => `${x.name}: ${x.dish} ₹${x.price}`).join("; ")}. The user taps a button to use it.`;
+      }
       case "get_menu": {
         const okay = r.data.dishes.filter((d: any) => d.orderable);
         for (const d of r.data.dishes) known.add(d.price);
@@ -269,10 +282,14 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
     return "basic";
   }
 
+  // What the reply turned down must never be added for the user below, whatever else it says.
+  const refused = refusals(`${said} ${gate.dropped.join(" ")}`);
+  const turnedDown = new Set(namedIn(refused.join(" "), [...found, ...state.shown]).map((d) => d.id));
+
   // The model said it added a dish but never did. If it named exactly one it was shown, do it now:
   // the limits still apply, and nothing is ordered without the user's yes.
   if (claimedFalsely.length && cartKey(cart) === cartKey(before)) {
-    const pick = namedIn(claimedFalsely.join(" "), [...found, ...state.shown])[0];
+    const pick = namedIn(claimedFalsely.join(" "), [...found, ...state.shown]).find((d) => !turnedDown.has(d.id));
     if (pick && claimIn(claimedFalsely[0]!) === "changed") {
       await execute("add_to_cart", { dish_id: pick.id, quantity: asked ?? 1, replace_cart: true });
       if (cartKey(cart) !== cartKey(before)) say(p.added(pick.name, pick.price, pick.restaurant));
@@ -281,7 +298,7 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
 
   // The user asked for food and good matches exist, but the model only listed them, or asked which one. Take its first choice, or the best match;
   // the summary still waits for a yes. A question or "show me" gets the list.
-  if (cartKey(cart) === cartKey(before) && before.items.length === 0 && !missed && !cartProblem && !isBrowsing(text)) {
+  if (cartKey(cart) === cartKey(before) && before.items.length === 0 && !missed && !planned && !cartProblem && refused.length === 0 && !isBrowsing(text)) {
     const pick = namedIn(said, found)[0] ?? (/\b(?:which|what would you|kaun\w*)\b.*\?/i.test(said) ? found[0] : undefined);
     if (pick) await execute("add_to_cart", { dish_id: pick.id, quantity: asked ?? 1 });
     if (pick && cartKey(cart) !== cartKey(before)) say(p.picked(pick.name, pick.price, pick.restaurant));
@@ -295,12 +312,13 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   }
 
   if (cartProblem) say(cartProblem);
+  if (planned) { if (!said) say(p.partyReady); return "act"; } // the plan has its own card and button
 
   // Nothing changed: show the dishes the reply mentions, or the best matches.
   const mentioned = namedIn(said, found);
-  const cards = (mentioned.length ? mentioned : nothingMatched || gate.dropped.length || !said ? found : []).slice(0, 4);
+  const cards = varied(mentioned.length ? mentioned : nothingMatched || gate.dropped.length || !said ? found : []).slice(0, 5);
   if (cards.length) { state.shown = cards; t.emit({ type: "options", dishes: cards }); }
-  if (gate.dropped.length && cards.length) {
+  if (gate.dropped.length && cards.length && !looking) {
     say(p.closest(cards.slice(0, 2).map((c) => `${c.name} (₹${c.price}, ${c.restaurant})`).join(` ${p.or} `)));
     state.justAsked = true;
     state.offered = { ids: cards.map((c) => c.id), quantity: asked ?? 1 };
@@ -310,6 +328,13 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   state.justAsked = said.trimEnd().endsWith("?");
   if (state.justAsked && cards.length) state.offered = { ids: cards.map((c) => c.id), quantity: asked ?? 1 };
   return "act";
+}
+
+/** Different dishes first, then other sizes of the same ones. */
+export function varied<D extends { name: string }>(dishes: D[]): D[] {
+  const seen = new Set<string>();
+  const first = dishes.filter((d) => !seen.has(baseName(d.name)) && seen.add(baseName(d.name)));
+  return [...first, ...dishes.filter((d) => !first.includes(d))];
 }
 
 /** Shows the summary and asks. The only place a confirmation id is created. */

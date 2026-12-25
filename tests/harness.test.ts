@@ -322,3 +322,20 @@ describe("a model that dithers", () => {
     expect((await viewCart(db, u)).items).toHaveLength(1);
   });
 });
+
+describe("only looking", () => {
+  const eager: Step[] = [{ call: "search_restaurants", args: { query: "dosa" } }, { call: "add_to_cart", args: { dish_id: "D0001", quantity: 1 } }, { text: "Added Mysore Masala Dosa to your cart." }];
+  it.each(["show me something light for dinner", "dikhao kuch dosa", "please show me dosas"])("%s shows dishes and adds nothing", async (t) => {
+    const u = await testUser(db);
+    const r = await chat(u).send(t, [scripted("m", eager)]);
+    expect((await viewCart(db, u)).items).toHaveLength(0);
+    expect(r.types).toContain("options");
+    expect(r.types).not.toContain("preview");
+    expect(r.text).not.toMatch(/added/i);
+  });
+  it("still adds when asked to", async () => {
+    const u = await testUser(db);
+    await chat(u).send("show me dosas and add the best one", [scripted("m", eager)]);
+    expect((await viewCart(db, u)).items).toHaveLength(1);
+  });
+});

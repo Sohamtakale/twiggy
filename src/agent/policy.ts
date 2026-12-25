@@ -3,7 +3,7 @@
  * no database, no network, so each rule can be read and tested on its own.
  */
 import { phrases, type Lang } from "./phrases";
-import { findQuantity, isAnyOfThese, isPureNo, isPureYes, normalize } from "./understand";
+import { findQuantity, isAnyOfThese, isPureNo, isCheckout, isPureYes, normalize } from "./understand";
 
 export type PolicyState = {
   /** Ids and names in the cart. */
@@ -54,6 +54,7 @@ export function decide(message: string, s: PolicyState): Decision {
 
   // A yes that comes late does not order: show the current summary and ask again.
   if (s.cart.length > 0 && !s.justAsked && isPureYes(t)) return { kind: "preview" };
+  if (s.cart.length > 0 && isCheckout(t)) return { kind: "preview" };
 
   if (s.activeOrderId && /\b(?:track|status|where(?:'s| is) my (?:order|food)|kahan hai|kitna time|how long)\b/.test(t)) {
     return { kind: "track", orderId: s.activeOrderId };

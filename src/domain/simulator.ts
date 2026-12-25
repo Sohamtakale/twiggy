@@ -7,6 +7,9 @@ const STARTS_AT: Record<LiveStatus, number> = {
   PLACED: 0, ACCEPTED: 15, PREPARING: 60, OUT_FOR_DELIVERY: 120, DELIVERED: 180,
 };
 
+/** When the simulator will deliver an order. */
+export const arrivesAt = (placedAt: Date, speed = 1) => new Date(placedAt.getTime() + (STARTS_AT.DELIVERED * 1000) / speed);
+
 /**
  * Every status reached by `now`, with the moment it began. Status depends only
  * on elapsed time, so there is no background worker to crash or fall asleep.

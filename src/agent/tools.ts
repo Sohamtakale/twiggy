@@ -34,6 +34,7 @@ export function withLimits(tool: string, args: Args, limits: Limits): Args {
       out.max_total = min(args.max_total, limits.maxTotal);
     }
   }
+  if (tool === "plan_party") out.max_total = min(args.max_total, limits.maxTotal);
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 
@@ -47,11 +48,13 @@ const LABELS: Record<string, (a: Args) => string> = {
   place_order: () => "Placing the order",
   track_order: () => "Checking the order",
   cancel_order: () => "Cancelling the order",
+  plan_party: (a) => `Finding one place for ${Array.isArray(a.people) ? a.people.length : "all"} people`,
   get_preferences: () => "Loading your preferences",
 };
 
 function summarise(tool: string, d: any): string {
   if (tool === "search_restaurants") return `${d.total_dishes} dishes at ${d.total_restaurants} restaurants${d.hidden_for_safety ? `, ${d.hidden_for_safety} hidden for your safety` : ""}`;
+  if (tool === "plan_party") return d.possible ? `${d.restaurant.name}, ₹${d.total} for ${d.people.length}` : d.problem;
   if (tool === "get_menu") return `${d.dishes.filter((x: any) => x.orderable).length} of ${d.dishes.length} dishes suit you`;
   if (tool === "place_order" || tool === "track_order" || tool === "cancel_order") return d.status.replaceAll("_", " ").toLowerCase();
   if (typeof d.total === "number") return `₹${d.total}`;

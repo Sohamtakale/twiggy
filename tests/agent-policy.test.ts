@@ -110,3 +110,14 @@ describe("cancelling", () => {
   it("drops the summary, not the earlier order, when a summary is waiting", () =>
     expect(decide("cancel it", { ...s, hasPendingPreview: true }).kind).toBe("discard_preview"));
 });
+
+describe("checking out in words", () => {
+  const base = { cart: [{ dishId: "D0001", name: "Mysore Masala Dosa" }], hasPendingPreview: false, activeOrderId: null, justAsked: false, offered: undefined, lang: "en" as const };
+  it.each(["checkout", "Check out my cart", "check out please", "that's all", "ok that's it", "I'm done", "show me the bill", "bill please", "review my order", "bas itna hi", "bill dikhao"])("%s shows the bill, and never orders", (t) => {
+    expect(decide(t, base).kind).toBe("preview");
+    expect(decide(t, { ...base, hasPendingPreview: true }).kind).toBe("preview");
+  });
+  it.each(["check out the biryani places", "that's all wrong", "checkout under 300", "I'm done with dosa, get me pizza", "is that all?", "nothing else but paneer"])("%s is not a checkout", (t) => {
+    expect(decide(t, base).kind).not.toBe("preview");
+  });
+});

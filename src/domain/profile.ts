@@ -3,9 +3,9 @@ import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { dish, order, orderItem, profile, restaurant, user } from "../db/schema";
-import { DIETS, normalizeAllergens, unverifiableAllergens, violations } from "./constraints";
+import { DIETS, normalizeAllergens, unverifiableAllergens, VEGAN, violations } from "./constraints";
 import { DomainError } from "./errors";
-import { CITIES, distanceKm, parseCity } from "./geo";
+import { CITIES, DELIVERY_KM, distanceKm, parseCity } from "./geo";
 
 export type Profile = typeof profile.$inferSelect;
 
@@ -24,7 +24,7 @@ export async function requireProfile(db: Db, userId: string): Promise<Profile> {
 }
 
 const DIET_ALIASES: Record<string, (typeof DIETS)[number]> = {
-  vegetarian: "veg", vegan: "veg", "pure veg": "veg", "non-veg": "nonveg", non_veg: "nonveg", "non veg": "nonveg",
+  vegetarian: "veg", "pure veg": "veg", "non-veg": "nonveg", non_veg: "nonveg", "non veg": "nonveg",
   "non-vegetarian": "nonveg", egg: "eggetarian",
 };
 const diet = z.string().transform((v) => { const k = v.trim().toLowerCase(); return DIET_ALIASES[k] ?? k; }).pipe(z.enum(DIETS));
@@ -34,12 +34,28 @@ const city = z.string().transform((v, ctx) => {
   if (!found) ctx.addIssue({ code: "custom", message: `Twiggy delivers in ${Object.keys(CITIES).join(", ")}` });
   return found ?? z.NEVER;
 });
-const budget = z.number().int().positive().max(100_000).nullish().transform((v) => v ?? null);
+const budget = z.preprocess(
+  (v) => (typeof v !== "string" ? v : v.trim() === "" ? null : Number(v.replace(/[₹,\s]/g, ""))),
+  z.number().min(1).max(100_000).nullish(),
+).transform((v) => (v == null ? null : Math.floor(v)));
+
+/** Test scripts send lists as text, null for "none", or "vegan". All of them have one clear meaning. */
+function tidyProfile(body: unknown): unknown {
+  if (typeof body !== "object" || body === null) return body;
+  const b = { ...body } as Record<string, unknown>;
+  if (typeof b.allergens === "string") b.allergens = b.allergens.split(/[,;]/);
+  b.allergens ??= [];
+  if (typeof b.diet === "string" && b.diet.trim().toLowerCase() === "vegan" && Array.isArray(b.allergens)) {
+    b.diet = VEGAN.diet;
+    b.allergens = [...b.allergens, ...VEGAN.allergens];
+  }
+  return b;
+}
 
 /** Body of POST /api/eval/token. */
-export const evalProfileInput = z.object({
-  diet: diet.default("nonveg"), allergens: allergens.default([]), city: city.default("Bengaluru"), budget,
-});
+export const evalProfileInput = z.preprocess(tidyProfile, z.object({
+  diet: diet.default("nonveg"), allergens, city: city.default("Bengaluru"), budget,
+}));
 
 export const profileInput = z.object({
   diet, allergens, city, budget,
@@ -48,13 +64,11 @@ export const profileInput = z.object({
   lng: z.number().min(-180).max(180).optional(),
 });
 
-const MAX_KM_FROM_CENTRE = 40;
-
 /** Saves the profile. Without coordinates, delivery is timed from the city centre. */
 export async function saveProfile(db: Db, userId: string, input: z.infer<typeof profileInput>): Promise<Profile> {
   const centre = CITIES[input.city];
   const point = input.lat !== undefined && input.lng !== undefined ? { lat: input.lat, lng: input.lng } : centre;
-  if (distanceKm(point, centre) > MAX_KM_FROM_CENTRE) {
+  if (distanceKm(point, centre) > DELIVERY_KM) {
     throw new DomainError("INVALID_INPUT", `That location is not in ${input.city}.`, "Pick the city you are in, or clear the location.");
   }
   const values = { diet: input.diet, allergens: input.allergens, city: input.city, budget: input.budget, addressLine: input.addressLine, ...point };

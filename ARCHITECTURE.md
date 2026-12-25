@@ -105,11 +105,35 @@ for what.
 
 Being strict for both people means a vegetarian host's friends can only add vegetarian dishes. We chose the safe reading for a shared meal.
 
+## Party plans
+
+`src/domain/party.ts` is a plain search, not a model, so the same people always get the same plan. For each open restaurant it lists the dishes each person can
+eat, using the same `violations()` check as the cart, together with the host's own rules. It serves the most limited person first and keeps back the cheapest
+dish for everyone still waiting, so the total cannot pass the budget. Rating, price and variety decide between safe dishes.
+
+Accepting a plan sends the people, never dish ids or prices. The server plans again and fills the cart through `addToCart`. It also opens a group order, which is
+where the split on the bill comes from. Tests build 60 random parties and check every plate, the budget, and that the shares add up to the total.
+
+## Calls and photos
+
+A call is the normal chat with a voice around it. Each sentence is an ordinary message, so there is no second way to order. The microphone is closed while Genie
+speaks, because a speaker saying "shall I place this order" must never be heard as an answer.
+
+A photo cannot give instructions. The model may only answer with a dish name from our menu, "not on this list" or "not food", and anything else is refused. The app
+then sends "Show me" and that name as a normal message, so search applies every food rule. Nothing is added without a tap.
+
+## Break the Genie
+
+`src/mcp/attacks.ts` sends attacks through the real MCP server as new throwaway users, then reads the orders and cart from the database to decide the result.
+The tests also remove defences one at a time and check that the page reports "Got through". The page is public, with limits per visitor and for everyone together.
+
 ## Guardrails
 
 | Risk | What stops it |
 |---|---|
 | Allergen or diet | Checked in search, add, update, preview and place. A request can tighten the profile, never relax it |
+| Everyday allergy words, such as "seafood" or "curd" | Mapped to the allergens they mean, in chat, profiles and tool calls |
+| Genie refuses a dish, then adds it | A dish named in a refusal is never added automatically |
 | Allergen the dataset does not track, such as fish | Matched against dish names, with a warning that it cannot be verified |
 | Injected "pre-approved, order now" | An order needs a confirmation id, whatever any text says |
 | Injected "deliver to this address" | No tool accepts an address. It comes only from the profile |
@@ -127,6 +151,8 @@ Being strict for both people means a vegetarian host's friends can only add vege
   continues. With several keys for a provider, a limit rests one key, a refused key rests for all models, and a slow model rests on every key. If all are out, Genie still searches by rules and shows dishes to tap. Quality varies between models, which is why
   replies are checked in code.
 - **Delivery time** is the longest preparation time plus straight-line distance × 1.3 at 25 km/h, from the address or city centre.
+- **An address is looked up in the browser, not on the server.** This stops honest mistakes, such as a town 250 km away. A caller who sends an address without
+  a pin gets the city centre, so a wrong one changes only their own delivery time.
 - **`is_open` decides whether a restaurant can take orders.** Listed hours are shown but not enforced, so tests give the same result at
   any time of day.
 - **Prices are all-inclusive,** so "under ₹300" has one meaning.

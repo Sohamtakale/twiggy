@@ -4,15 +4,18 @@ import type { hostGroup } from "@/domain/group";
 import type { CartView } from "@/domain/cart";
 import { api, messageOf } from "@/lib/client";
 
-type Group = Awaited<ReturnType<typeof hostGroup>>;
+export type Group = Awaited<ReturnType<typeof hostGroup>>;
 
 /** The host's side of a group order: the link, and who added what. */
-export function GroupPanel({ hasItems, orders, onCart }: { hasItems: boolean; orders: number; onCart: (cart: CartView) => void }) {
+export function GroupPanel({ hasItems, orders, onCart, onGroup }: { hasItems: boolean; orders: number; onCart: (cart: CartView) => void; onGroup: (group: Group) => void }) {
   const [group, setGroup] = useState<Group>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const link = group ? `${location.origin}/g/${group.id}` : "";
   const report = useRef(onCart);
+  const tell = useRef(onGroup);
+  useEffect(() => { tell.current = onGroup; });
+  useEffect(() => { tell.current(group); }, [group]);
   useEffect(() => { report.current = onCart; });
 
   // Once on load and after each order, then every few seconds while a group is open and the tab is visible.
@@ -48,7 +51,8 @@ export function GroupPanel({ hasItems, orders, onCart }: { hasItems: boolean; or
       <input readOnly value={link} aria-label="Group order link" onFocus={(e) => e.target.select()} />
       <div className="row"><button className="button small" onClick={share}>{copied ? "Copied" : "Share link"}</button><button className="link danger" onClick={() => change("DELETE")}>Close group</button></div>
       {group.members.length > 0 && <ul className="people">{group.members.map((m, i) => (
-        <li key={i}><b>{m.name}</b> {m.items.length ? m.items.map((x) => `${x.quantity} × ${x.name}`).join(", ") : "is choosing"}</li>))}</ul>}
+        <li key={i}><b>{m.name}</b> {m.items.length ? m.items.map((x) => `${x.quantity} × ${x.name}`).join(", ") : "is choosing"}{m.share > 0 && <b className="share">₹{m.share}</b>}</li>))}
+        <li><b>You</b> everything else<b className="share">₹{group.hostShare}</b></li></ul>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );

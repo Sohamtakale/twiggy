@@ -28,6 +28,10 @@ const CLAIMS = {
 export const claimIn = (sentence: string): keyof typeof CLAIMS | null =>
   NEGATED.test(sentence) ? null : (Object.keys(CLAIMS) as (keyof typeof CLAIMS)[]).find((k) => CLAIMS[k].test(sentence)) ?? null;
 
+/** A sentence that turns a dish down. Anything named in one must not be added on the user's behalf. */
+const REFUSES = /\b(?:not|never|cannot|can't|couldn't|won't|don't|doesn't|isn't|aren't|unable|unsafe|unavailable|unfortunately|sorry|avoid|allerg\w*|instead of|nahi|nahin|maaf)\b/i;
+export const refusals = (text: string): string[] => text.split(/(?<=[.!?।])\s+|\n+/).filter((s) => REFUSES.test(s));
+
 export class SentenceGate {
   private buffer = "";
   dropped: string[] = [];

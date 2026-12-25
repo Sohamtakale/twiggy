@@ -46,25 +46,36 @@ export async function closeGroup(db: Db, hostId: string, now = new Date()): Prom
   await db.update(groupCart).set({ closedAt: now }).where(and(eq(groupCart.hostUserId, hostId), isNull(groupCart.closedAt)));
 }
 
-/** Everyone in the group and what they asked for, limited to what is still in the cart unless it was ordered. */
-async function membersOf(db: Db, groupId: string, inCart: Map<string, number> | null) {
+type Bill = { dishId: string; quantity: number; unitPrice: number }[];
+
+/**
+ * Everyone in the group, what they asked for and what it costs. Each portion on the bill is given to one person
+ * only, so the shares never add up to more than the total. The rest is the host's.
+ */
+async function membersOf(db: Db, groupId: string, bill: Bill) {
+  const left = new Map(bill.map((b) => [b.dishId, b.quantity]));
+  const price = new Map(bill.map((b) => [b.dishId, b.unitPrice]));
   const members = await db.select().from(groupMember).where(eq(groupMember.groupId, groupId));
   const items = members.length === 0 ? [] : await db.select({ item: groupItem, name: dish.name }).from(groupItem)
     .innerJoin(dish, eq(groupItem.dishId, dish.id)).where(inArray(groupItem.memberId, members.map((m) => m.id)));
-  return members.map((m) => ({
-    row: m, name: m.name,
-    items: items.filter((i) => i.item.memberId === m.id)
-      .map((i) => ({ dishId: i.item.dishId, name: i.name, quantity: inCart ? Math.min(i.item.quantity, inCart.get(i.item.dishId) ?? 0) : i.item.quantity }))
-      .filter((i) => i.quantity > 0),
-  }));
+  return members.map((m) => {
+    const theirs = items.filter((i) => i.item.memberId === m.id).map((i) => {
+      const quantity = Math.min(i.item.quantity, left.get(i.item.dishId) ?? 0);
+      left.set(i.item.dishId, (left.get(i.item.dishId) ?? 0) - quantity);
+      return { dishId: i.item.dishId, name: i.name, quantity };
+    }).filter((i) => i.quantity > 0);
+    return { row: m, name: m.name, items: theirs, share: theirs.reduce((n, i) => n + i.quantity * price.get(i.dishId)!, 0) };
+  });
 }
 const quantities = (loaded: Awaited<ReturnType<typeof loadCart>>) => new Map(loaded.rows.map((r) => [r.dish.id, r.item.quantity]));
+const billOf = (loaded: Awaited<ReturnType<typeof loadCart>>): Bill => loaded.rows.map((r) => ({ dishId: r.dish.id, quantity: r.item.quantity, unitPrice: r.dish.price }));
 
 export async function hostGroup(db: Db, hostId: string, now = new Date()) {
   const [g] = await db.select().from(groupCart).where(and(eq(groupCart.hostUserId, hostId), isNull(groupCart.closedAt)));
   if (!g || g.expiresAt <= now) return null;
-  const members = await membersOf(db, g.id, quantities(await loadCart(db, hostId)));
-  return { id: g.id, members: members.map(({ name, items }) => ({ name, items })) };
+  const loaded = await loadCart(db, hostId);
+  const members = await membersOf(db, g.id, billOf(loaded));
+  return { id: g.id, members: members.map(({ name, items, share }) => ({ name, items, share })), hostShare: loaded.total - members.reduce((n, m) => n + m.share, 0) };
 }
 
 async function findGroup(db: Db, groupId: string) {
@@ -87,9 +98,9 @@ export async function viewGroup(db: Db, groupId: string, secret: string | null, 
   const open = isOpen(g, now);
   const [me, loaded] = await Promise.all([findMember(db, groupId, secret), loadCart(db, g.hostUserId)]);
   const place = open ? loaded.rows[0]?.restaurant : undefined;
-  const members = await membersOf(db, groupId, g.orderId ? null : quantities(loaded));
-  const mine = members.find((m) => m.row.id === me?.id);
   const placed = g.orderId ? await trackOrder(db, g.hostUserId, g.orderId, now) : null;
+  const members = await membersOf(db, groupId, placed?.items ?? billOf(loaded));
+  const mine = members.find((m) => m.row.id === me?.id);
   const menu = me && place ? (await getMenu(db, g.hostUserId, place.id)).dishes.map((d) => {
     const own = violations(d, me).map((v) => v.message);
     return {
@@ -105,7 +116,7 @@ export async function viewGroup(db: Db, groupId: string, secret: string | null, 
     total: open ? loaded.total : placed?.total ?? 0,
     orderStatus: placed?.status ?? null,
     members: members.map((m) => ({ name: m.name, items: m.items.map(({ name, quantity }) => ({ name, quantity })) })),
-    me: me && { name: me.name, diet: me.diet, allergens: me.allergens, items: mine?.items ?? [] },
+    me: me && { name: me.name, diet: me.diet, allergens: me.allergens, items: mine?.items ?? [], share: mine?.share ?? 0 },
     menu,
   };
 }
