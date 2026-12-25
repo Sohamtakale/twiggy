@@ -65,7 +65,9 @@ checks: without a preview there is no id, and without an id there is no order. I
 longer matches. Two calls at the same moment produce one order.
 
 **Known limit:** the server can prove that a preview happened, but not that another client's user really said yes. Genie closes that
-gap for itself, as described next.
+gap for itself, as described next. For other agents, `preview_order` returns a `next_step` telling them to stop and ask. We added it after a
+plain agent previewed and ordered in one go (see the plain agent test in the README). It is advice, not a lock: refusing a quick
+`place_order` would also refuse honest clients that already have the user's yes.
 
 ## Genie
 
@@ -80,6 +82,9 @@ Each message goes through `src/agent/harness.ts`:
    returned, or if it claims a cart change that did not happen.
 
 ### How it decides to ask or act
+
+If the model only lists good matches for a clear request, the harness adds the first one and shows the summary. If the user answers an offer
+with "you choose" or "the closest one", the first offered dish is added without a model. A question or "show me" only lists.
 
 It asks when the message has no hint about food ("something nice"), or when an edit has nothing or several things to point at ("make it
 two" with an empty cart). It never asks this way twice in a row. Otherwise it acts and says what it assumed, because a cart is easy to
@@ -119,7 +124,7 @@ Being strict for both people means a vegetarian host's friends can only add vege
 - **Order status is calculated from elapsed time.** There is no worker to crash or fall asleep. Tracking checks every 3 seconds and pushes
   changes to the browser.
 - **Free models with failover.** Six models from three providers are tried in order. A limited or slow model rests and the next one
-  continues. If all are out, Genie still searches by rules and shows dishes to tap. Quality varies between models, which is why
+  continues. With several keys for a provider, a limit rests one key, a refused key rests for all models, and a slow model rests on every key. If all are out, Genie still searches by rules and shows dishes to tap. Quality varies between models, which is why
   replies are checked in code.
 - **Delivery time** is the longest preparation time plus straight-line distance × 1.3 at 25 km/h, from the address or city centre.
 - **`is_open` decides whether a restaurant can take orders.** Listed hours are shown but not enforced, so tests give the same result at
@@ -128,5 +133,13 @@ Being strict for both people means a vegetarian host's friends can only add vege
 - **One restaurant per cart.** Switching needs an explicit replace.
 - **Search loads one city's dishes and filters in code.** With 3,000 dishes this is simple and fast enough. A larger catalogue
   would need database search.
+
+## Staying up
+
+- `/api/health` does not use the database, so checking it every half hour does not keep Neon awake. Four times a day a request with a wrong
+  token checks the database as well. GitHub emails the repository owner when a check fails.
+- Free limits per month: Neon gives 100 compute hours, 1 GB of storage and 5 GB of transfer. Vercel gives 4 hours of active CPU and
+  1 million requests. Neither charges when the limit is reached: the service pauses.
+- The busiest thing is live tracking, which reads the database every 3 seconds while an order is on its way, for about 3 minutes.
 
 Free model providers may store prompts, so the delivery address is never sent to a model.

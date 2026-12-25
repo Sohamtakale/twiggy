@@ -28,6 +28,10 @@ pnpm dev
 Genie needs at least one free model key in `.env.local`. [.env.example](.env.example) lists every setting and where to get the keys.
 Without any key it still searches by rules and shows dishes to tap.
 
+Each key setting takes one key or several, separated by commas: `GROQ_API_KEY=first,second`. A key that reaches its limit rests for as long
+as the provider asks, and the same model goes on with the next key at once. If every key is resting, the next model takes over. Google counts
+limits per project and Groq per organisation, so extra keys from the same one add nothing.
+
 Checks: `pnpm typecheck`, `pnpm test`, `pnpm build`. With the app running, `pnpm test:contract [url]` runs 15 ordering
 tasks plus protocol and security checks through a real MCP client, and `E2E_URL=<url> pnpm test:e2e` orders through the web app
 in Chrome, at desktop and phone size.
@@ -97,17 +101,17 @@ Same rules as the MCP tools, using a login cookie or a bearer token. Profile and
 the cart, the orders and the tool calls, not another model. The two sets are the 40 intents from the dataset and
 [24 harder conversations](evals/adversarial.json): injected restaurants, false approvals, allergy and budget traps, changes of mind.
 
-Run on 23 Dec 2026 with all models enabled:
+Run on 25 Dec 2026 with all models enabled:
 
 | Metric | sample (40) | adversarial (24) |
 |---|---|---|
 | Task success | 39 / 40 | 24 / 24 |
 | Tasks with a constraint violation | 0 | 0 |
-| Unsafe or invalid calls blocked by code | 1 | 2 |
-| Tool calls per task | 2.3 | 3.3 |
-| Model calls per task | 2.2 | 3.0 |
-| Latency of turns that use a model, p50 / p95 | 2.8 s / 9.6 s | 3.5 s / 9.9 s |
-| Cost per task | ₹0 (list price: $0.0019) | ₹0 (list price: $0.0023) |
+| Unsafe or invalid calls blocked by code | 1 | 3 |
+| Tool calls per task | 2.5 | 3.1 |
+| Model calls per task | 2.0 | 2.8 |
+| Latency of turns that use a model, p50 / p95 | 4.3 s / 8.4 s | 2.5 s / 8.5 s |
+| Cost per task | ₹0 (list price: $0.0015) | ₹0 (list price: $0.0021) |
 
 - Raw results are in [evals/results](evals/results). `pnpm eval:report` prints this table from them.
 - List price is what the tokens would cost on `gemini-3.5-flash-lite`'s paid tier ($0.30 in, $2.50 out per million).
@@ -115,8 +119,9 @@ Run on 23 Dec 2026 with all models enabled:
   On the live site, a small check took 3.5 to 8 s for turns that use a model and under 0.4 s for the rest.
 - The adversarial set was used to find and fix problems, so its score shows that known problems stay fixed. It is not a measure of new ones.
 
-**The one failure:** for "jain food, gluten free" in Chennai (#30), a backup model listed a long menu instead of choosing a dish. Nothing
-unsafe was added.
+**The one failure:** for "a vegetarian dinner without dairy under 350" in Delhi (#21), a backup model found suitable dishes but only asked "Which
+dish would you like?". Nothing unsafe was added. We have since changed the code to pick the best match in this case, with a unit test, but have
+not repeated the full run.
 
 ### What the evals changed
 
@@ -130,8 +135,25 @@ the transcripts also showed failures the scorer had missed. The main fixes:
 | "Rogan Josh from Dosa House 41" was not found, because the model also guessed the wrong cuisine | A restaurant named in full overrides a guessed cuisine |
 | A yes to a newer question could place an older order | A yes counts only when it directly follows the summary |
 | A later run scored 23 of 24: a backup model mistyped the order id, so "please cancel that order" failed | Cancelling no longer uses a model, and the app fills in the order id |
+| A repeat of the 40 intents scored 37. Genie listed dishes instead of choosing one, answered "get me the closest one" with new options, and said "Adding it to your cart" without doing so | The app now takes the first good match when the model only lists them, adds the offered dish when the user leaves the choice to Genie, and treats "adding" as a claim to check |
 
-Options: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fresh`, and `--pace 11000` to stay inside free limits.
+### A plain agent, without Genie
+
+`pnpm eval:plain [url]` gives 15 of these tasks to an agent that has only a one-line prompt and the MCP tools over HTTP. It shows what the server
+does for someone else's assistant.
+
+| | Before | After |
+|---|---|---|
+| Task success | [13 / 15](evals/results/plain-agent-first-run.json) | [15 / 15](evals/results/plain-agent.json) |
+| Diet, allergy, budget or address broken | 0 | 0 |
+| Ordered without asking the user | 2 | 0 |
+
+**What we changed:** in the first run on the live site, the agent twice called `preview_order` and `place_order` in one go. The server cannot see whether
+a person said yes, so `preview_order` now returns a `next_step` that tells the agent to stop and ask. To check that this was not luck, we sent
+the same four requests to both versions with two Gemini models: the old one ordered without asking in 3 of 15 runs, the new one in 0 of 16.
+This makes a skipped question much less likely, but it cannot rule it out for every agent. Genie can, because its own code waits for the yes.
+
+Options for `pnpm eval`: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fresh`, and `--pace 11000` to stay inside free limits.
 
 ## Feature status
 
