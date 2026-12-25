@@ -17,6 +17,7 @@
     "test:contract": "tsx scripts/mcp-contract.ts",
     "test:e2e": "playwright test",
     "eval": "tsx evals/run.ts",
+    "eval:plain": "tsx evals/plain.ts",
     "eval:report": "tsx evals/report.ts"
   },
   "dependencies": {
@@ -51,6 +52,10 @@
     "vitest": "5.1.2"
   },
   "pnpm": {
+    "overrides": {
+      "cross-spawn@<7.1.1": "^7.1.1",
+      "source-map-js@<1.2.2": "^1.2.2"
+    },
     "onlyBuiltDependencies": [
       "esbuild",
       "sharp"
