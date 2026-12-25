@@ -80,7 +80,7 @@ const rows = [...saved];
 const save = () => {
   mkdirSync("evals/results", { recursive: true });
   rows.sort((a, b) => all.findIndex((x) => x.id === a.id) - all.findIndex((x) => x.id === b.id));
-  writeFileSync(file, `${JSON.stringify({ set, chain: defaultChain().map((c) => c.id), updatedAt: new Date().toISOString(), rows }, null, 1)}\n`);
+  writeFileSync(file, `${JSON.stringify({ set, chain: [...new Set(defaultChain().map((c) => c.id))], updatedAt: new Date().toISOString(), rows }, null, 1)}\n`);
 };
 let stopped = "";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

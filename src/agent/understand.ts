@@ -115,4 +115,14 @@ const UNREAD = /[^\P{L}a-z]/u;
 export const isPureYes = (message: string) =>
   !/\d/.test(message) && !message.includes("?") && !UNREAD.test(normalize(message)) && new RegExp(`^${YES}(?: ${YES})*$`).test(words(message));
 
+const PICK = "(?:(?:any|either|whichever|(?:the |your )?(?:closest|nearest|best|first|top))(?: (?:one|option|alternative|match|dish|thing))?(?: of (?:them|these|those|the two))?(?: (?:you have|you like|you think|you want|is|are|works?|fine|ok|okay|good|available|is fine|is ok|is good))*|you (?:choose|pick|decide)(?: (?:one|for me|the best one|the best|any))*|koi bhi(?: (?:ek|chalega|de do|kar do))*|(?:aap|tum) (?:hi )?(?:choose|decide|pick) (?:karo|kar do|kar lo))";
+/** Leaves the choice to Genie, as in "get me the closest one" or "you choose". */
+export const isAnyOfThese = (message: string) => !message.includes("?") && !UNREAD.test(normalize(message)) &&
+  new RegExp(`^(?:(?:${YES}|fine|then|just) )*(?:(?:i'll|i will|i would|let's) )?(?:(?:get|give|take|have|order|add|bring|want)(?: me| us)? )?(?:(?:\\d{1,2}|${Object.keys(NUMBER_WORDS).join("|")}) of )?${PICK}(?: (?:please|then|for me|thanks|instead|${YES}))*$`)
+    .test(normalize(message).replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim());
+
+/** Wants to look before choosing: a question, or "show me". */
+export const isBrowsing = (message: string) =>
+  /\?|\b(?:which|what|show|list|see|options?|menu|suggest\w*|recommend\w*|any|tell|compare|open|have|kya|kaun\w*|dikhao|batao)\b/.test(normalize(message));
+
 export const isPureNo = (message: string) => new RegExp(`^${NO}(?: ${NO}| it| the order| please| thanks)*$`).test(words(message));

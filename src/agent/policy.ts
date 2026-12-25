@@ -3,7 +3,7 @@
  * no database, no network, so each rule can be read and tested on its own.
  */
 import { phrases, type Lang } from "./phrases";
-import { findQuantity, isPureNo, isPureYes, normalize } from "./understand";
+import { findQuantity, isAnyOfThese, isPureNo, isPureYes, normalize } from "./understand";
 
 export type PolicyState = {
   /** Ids and names in the cart. */
@@ -14,6 +14,8 @@ export type PolicyState = {
   activeOrderId: string | null;
   /** We already asked something and this message is the answer. Never ask twice in a row. */
   justAsked: boolean;
+  /** Dishes offered as a question in the last reply, best first. */
+  offered?: string[];
   lang?: Lang;
 };
 
@@ -24,6 +26,7 @@ export type Decision =
   | { kind: "track"; orderId: string }
   | { kind: "cancel"; orderId: string }
   | { kind: "set_quantity"; dishId: string; quantity: number }
+  | { kind: "add_offered"; dishId: string }
   | { kind: "ask"; question: string; suggestions: string[] }
   | { kind: "act" };
 
@@ -58,6 +61,9 @@ export function decide(message: string, s: PolicyState): Decision {
 
   // Cancelling is only possible for about a minute, so it must not depend on a model.
   if (s.activeOrderId && !s.hasPendingPreview && CANCEL.test(t)) return { kind: "cancel", orderId: s.activeOrderId };
+
+  // We offered real dishes and the user left the choice to us. Offering again would go round in circles.
+  if (s.offered?.length && isAnyOfThese(t)) return { kind: "add_offered", dishId: s.offered[0]! };
 
   const edit = t.replace(/,? (?:up ?to|under) (?:₹|rs\.? ?)?\d+$/, ""); // the budget part is read separately
   const quantity = findQuantity(edit);

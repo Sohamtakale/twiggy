@@ -28,7 +28,8 @@ describe("invented prices", () => {
 });
 
 describe("claims", () => {
-  it.each([["Added it to your cart.", "changed"], ["Dosa add kar diya hai", "changed"], ["I have not added anything", null], ["Would you like me to add it?", null], ["Your order has been placed", "placed"]])("%s", (text, claim) => {
+  it.each([["Added it to your cart.", "changed"], ["Dosa add kar diya hai", "changed"], ["I have not added anything", null], ["Would you like me to add it?", null], ["Your order has been placed", "placed"],
+    ["Adding Idli Sambar (Combo) ₹343 from Chaat Hub to your cart.", "changed"], ["Adding 10 of these to your cart would exceed your limit", null], ["I'll add it to your cart if you like", null]])("%s", (text, claim) => {
     expect(claimIn(text)).toBe(claim);
   });
 });

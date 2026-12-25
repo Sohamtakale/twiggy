@@ -1,9 +1,9 @@
 import type { LanguageModelV4, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { APICallError, simulateReadableStream } from "ai";
 import { and, count, eq } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runTurn } from "../src/agent/harness";
-import { cooldownMs, resetCooldowns, type Candidate } from "../src/agent/models";
+import { cooldownMs, defaultChain, resetCooldowns, type Candidate } from "../src/agent/models";
 import { newState, type GenieEvent, type ThreadState, type TurnInput } from "../src/agent/types";
 import { withLimits } from "../src/agent/tools";
 import type { Db } from "../src/db/client";
@@ -156,6 +156,36 @@ describe("free model limits", () => {
     await c.send("yes");
     expect(await orders(u)).toBe(1);
   });
+  it("reads several keys from one setting", () => {
+    const chain = defaultChain({ GEMINI_API_KEY: "a1, a2,,a2", GROQ_API_KEY: "g1" } as unknown as NodeJS.ProcessEnv);
+    expect(chain.slice(0, 5).map((c) => [c.id, c.key])).toEqual([
+      ["gemini-3.5-flash-lite", "Google key 1/2"], ["gemini-3.5-flash-lite", "Google key 2/2"],
+      ["gemini-3.1-flash-lite", "Google key 1/2"], ["gemini-3.1-flash-lite", "Google key 2/2"], ["openai/gpt-oss-120b", "Groq key 1/1"]]);
+    expect(JSON.stringify(chain.map((c) => c.key))).not.toMatch(/a1|a2|g1/);
+  });
+  it("uses the next key when one is limited, and goes back once it has rested", async () => {
+    const c = chat(await testUser(db));
+    const calls: string[] = [];
+    const on = (key: string, status: number | null, id = "m"): Candidate => ({ ...scripted(id, []), key, model: { ...scripted(id, []).model, doStream: async (o) => {
+      calls.push(`${id}/${key}`);
+      if (status) throw new APICallError({ message: "no", url: "x", requestBodyValues: {}, statusCode: status, responseHeaders: { "retry-after": "20" } });
+      return scripted(id, [{ text: "Sure." }]).model.doStream(o);
+    } } });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const keys = [on("k1", 429), on("k2", null)];
+      const r = await c.send("what about idli", keys);
+      expect(r.usage.map((u) => u.ok)).toEqual([false, true]);
+      await c.send("and vada", keys);
+      vi.setSystemTime(Date.now() + 21_000);
+      await c.send("and dosa", keys);
+      expect(calls).toEqual(["m/k1", "m/k2", "m/k2", "m/k1", "m/k2"]);
+    } finally { vi.useRealTimers(); }
+    // A refused key is skipped for every model. A broken model is skipped on every key.
+    calls.length = 0; resetCooldowns();
+    await c.send("what about idli", [on("k1", 401), on("k2", 503), on("k3", null), on("k1", null, "n"), on("k2", null, "n")]);
+    expect(calls).toEqual(["m/k1", "m/k2", "n/k2"]);
+  });
   it("moves on when a model fails after it started thinking", async () => {
     const thinker: Candidate = { id: "a", firstTokenMs: 1000, model: { specificationVersion: "v4", provider: "test", modelId: "a", supportedUrls: {}, doGenerate: () => { throw new Error("unused"); },
       doStream: async () => ({ stream: simulateReadableStream<LanguageModelV4StreamPart>({ chunks: [{ type: "stream-start", warnings: [] }, { type: "reasoning-start", id: "r" }, { type: "reasoning-delta", id: "r", delta: "hm" }, { type: "error", error: new Error("bad tool call") }] }) }) } };
@@ -245,5 +275,50 @@ describe("a yes only answers the last thing shown", () => {
     await c.send("yes");
     expect((await viewCart(db, u)).total).toBe(343);
     expect(await orders(u)).toBe(0);
+  });
+});
+
+describe("a model that dithers", () => {
+  const find = (args: object): Step => ({ call: "search_restaurants", args });
+  const listed: Step[] = [find({ query: "masala dosa" }), { text: "I found Masala Dosa at Sweet Corner 85 for ₹272. What would you like to try?" }];
+
+  it("orders what it listed first, and still waits for a yes", async () => {
+    const u = await testUser(db);
+    const r = await chat(u).send("masala dosa, no peanuts", [scripted("m", listed)]);
+    expect(r.text).toContain("I went with Masala Dosa");
+    expect(r.types).toContain("preview");
+    expect(await orders(u)).toBe(0);
+  });
+  it("takes the best match when the model only asks which one", async () => {
+    const u = await testUser(db);
+    const r = await chat(u).send("masala dosa, no peanuts", [scripted("m", [find({ query: "masala dosa" }), { text: "I found several. Which dish would you like?" }])]);
+    expect(r.types).toContain("preview");
+    expect((await viewCart(db, u)).items).toHaveLength(1);
+  });
+  it.each(["show me masala dosa", "which places have masala dosa?"])("only lists for '%s'", async (text) => {
+    const u = await testUser(db);
+    await chat(u).send(text, [scripted("m", listed)]);
+    expect((await viewCart(db, u)).items).toHaveLength(0);
+  });
+  it("does not pick a substitute when a search found nothing", async () => {
+    const u = await testUser(db);
+    await chat(u).send("order from Spice House 7", [scripted("m", [find({ query: "Spice House 7" }), ...listed])]);
+    expect((await viewCart(db, u)).items).toHaveLength(0);
+  });
+  it("adds the offered dish when the user leaves the choice to it, without a model", async () => {
+    const u = await testUser(db, { city: "Pune", lat: 18.5204, lng: 73.8567 });
+    const c = chat(u);
+    const offer = await c.send("chicken biryani for two", [scripted("m", [find({ query: "chicken biryani" }), { text: "Chicken biryani is unavailable. Try chicken for ₹3 instead?" }])]);
+    const first = offer.events.find((e) => e.type === "options")!.dishes[0]!;
+    const r = await c.send("ok, get me the closest alternative you have");
+    expect(r.done).toMatchObject({ decision: "add_offered", llmCalls: 0 });
+    expect((await viewCart(db, u)).items).toMatchObject([{ dishId: first.id, quantity: 2 }]);
+    expect(await orders(u)).toBe(0);
+  });
+  it("keeps 'adding it to your cart' true", async () => {
+    const u = await testUser(db);
+    const r = await chat(u).send("masala dosa", [scripted("m", [find({ query: "masala dosa" }), { text: "Adding Masala Dosa ₹272 from Sweet Corner 85 to your cart." }])]);
+    expect(r.types).toContain("preview");
+    expect((await viewCart(db, u)).items).toHaveLength(1);
   });
 });

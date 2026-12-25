@@ -10,6 +10,8 @@ import { APICallError } from "ai";
 
 export type Candidate = {
   id: string;
+  /** Which key it uses, such as "Google key 1/3". Never the key itself. */
+  key?: string;
   model: LanguageModelV4;
   /** Give up and try the next model if nothing arrives in this time. */
   firstTokenMs: number;
@@ -18,24 +20,31 @@ export type Candidate = {
 
 export type UsageRecord = { model: string; ok: boolean; error: string | null; inputTokens: number; outputTokens: number; durationMs: number };
 
-/** Ordered by quality and speed for this task. Only providers with a key are included. */
+/** Reads one key or several, separated by commas. */
+const keysIn = (value: string | undefined) => [...new Set((value ?? "").split(",").map((k) => k.trim()).filter(Boolean))];
+
+/**
+ * Ordered by quality and speed for this task. Only providers with a key are included.
+ * Each model appears once per key, so a key at its limit is followed by the same model on the next key.
+ */
 export function defaultChain(env: NodeJS.ProcessEnv = process.env): Candidate[] {
   const chain: Candidate[] = [];
-  if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
-    for (const id of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) chain.push({ id, model: google(id), firstTokenMs: 3_000 });
-  }
-  if (env.GROQ_API_KEY) {
-    const groq = createGroq({ apiKey: env.GROQ_API_KEY });
-    const lowEffort = { groq: { reasoningEffort: "low" } };
-    chain.push({ id: "openai/gpt-oss-120b", model: groq("openai/gpt-oss-120b"), firstTokenMs: 3_000, providerOptions: lowEffort });
-    chain.push({ id: "qwen/qwen3.8-27b", model: groq("qwen/qwen3.8-27b"), firstTokenMs: 3_000 });
-    chain.push({ id: "openai/gpt-oss-20b", model: groq("openai/gpt-oss-20b"), firstTokenMs: 3_000, providerOptions: lowEffort });
-  }
-  if (env.OPENROUTER_API_KEY) {
-    const openrouter = createOpenAICompatible({ name: "openrouter", baseURL: "https://openrouter.ai/api/v1", apiKey: env.OPENROUTER_API_KEY });
-    chain.push({ id: "nvidia/nemotron-3-ultra-550b-a55b:free", model: openrouter("nvidia/nemotron-3-ultra-550b-a55b:free"), firstTokenMs: 15_000 });
-  }
+  const add = (provider: string, keys: string[], id: string, firstTokenMs: number, open: (apiKey: string) => LanguageModelV4, providerOptions?: Candidate["providerOptions"]) =>
+    keys.forEach((k, i) => chain.push({ id, key: `${provider} key ${i + 1}/${keys.length}`, model: open(k), firstTokenMs, providerOptions }));
+
+  const google = keysIn(env.GOOGLE_GENERATIVE_AI_API_KEY || env.GEMINI_API_KEY);
+  for (const id of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) add("Google", google, id, 3_000, (apiKey) => createGoogleGenerativeAI({ apiKey })(id));
+
+  const groq = keysIn(env.GROQ_API_KEY);
+  const lowEffort = { groq: { reasoningEffort: "low" } };
+  add("Groq", groq, "openai/gpt-oss-120b", 3_000, (apiKey) => createGroq({ apiKey })("openai/gpt-oss-120b"), lowEffort);
+  add("Groq", groq, "qwen/qwen3.8-27b", 3_000, (apiKey) => createGroq({ apiKey })("qwen/qwen3.8-27b"));
+  add("Groq", groq, "openai/gpt-oss-20b", 3_000, (apiKey) => createGroq({ apiKey })("openai/gpt-oss-20b"), lowEffort);
+
+  const nemotron = "nvidia/nemotron-3-ultra-550b-a55b:free";
+  add("OpenRouter", keysIn(env.OPENROUTER_API_KEY), nemotron, 15_000,
+    (apiKey) => createOpenAICompatible({ name: "openrouter", baseURL: "https://openrouter.ai/api/v1", apiKey })(nemotron));
+
   const only = env.GENIE_MODEL; // used to compare models in the evals
   return only ? chain.filter((c) => c.id === only) : chain;
 }
@@ -46,9 +55,19 @@ export class AllModelsUnavailable extends Error {
   }
 }
 
-/** Model id to the time it may be tried again. Shared by all requests in this process. */
+/** What is resting, and until when: a model on one key, a whole key, or a whole model. Shared by all requests in this process. */
 const coolingUntil = new Map<string, number>();
 export const resetCooldowns = () => coolingUntil.clear();
+
+const onKey = (c: Candidate) => `${c.id} on ${c.key}`;
+const isResting = (c: Candidate) => [onKey(c), c.key, c.id].some((name) => name !== undefined && (coolingUntil.get(name) ?? 0) > Date.now());
+
+/** A limit belongs to one key, so the same model goes on with the next. A refused key is no use to any model. A slow or broken model is the same on every key. */
+function rest(c: Candidate, error: unknown) {
+  const status = APICallError.isInstance(error) ? error.statusCode : undefined;
+  const refused = status === 401 || status === 403 || (status === 400 && /api.?key/i.test((error as Error).message)); // Google answers 400 to a wrong key
+  coolingUntil.set(status === 429 ? onKey(c) : refused && c.key ? c.key : c.id, Date.now() + cooldownMs(error));
+}
 
 /** How long to leave a model alone after a failure. */
 export function cooldownMs(error: unknown): number {
@@ -86,7 +105,7 @@ export class FailoverModel implements LanguageModelV4 {
     const attempts: string[] = [];
     for (let i = this.start; i < this.chain.length; i++) {
       const candidate = this.chain[i]!;
-      if ((coolingUntil.get(candidate.id) ?? 0) > Date.now()) {
+      if (isResting(candidate)) {
         attempts.push(`${candidate.id}: resting`);
         continue;
       }
@@ -99,7 +118,9 @@ export class FailoverModel implements LanguageModelV4 {
       } catch (error) {
         if (options.abortSignal?.aborted) throw error; // the user left; not the model's fault
         const reason = error instanceof Error ? error.message : String(error);
-        coolingUntil.set(candidate.id, Date.now() + cooldownMs(error));
+        rest(candidate, error);
+        const status = APICallError.isInstance(error) ? `HTTP ${error.statusCode}` : "No answer";
+        console.warn(`${status} from ${candidate.id}${candidate.key ? ` on ${candidate.key}` : ""}, trying the next one`);
         attempts.push(`${candidate.id}: ${reason.slice(0, 120)}`);
         this.onUsage({ model: candidate.id, ok: false, error: reason.slice(0, 300), inputTokens: 0, outputTokens: 0, durationMs: Date.now() - began });
       }

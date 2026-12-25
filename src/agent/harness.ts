@@ -11,7 +11,7 @@ import { decide } from "./policy";
 import { compactCart, compactSearch, contextBlock, SYSTEM_PROMPT } from "./prompt";
 import { connectTools, withLimits, type ToolOutcome, type Tools } from "./tools";
 import type { Cart, DishCard, GenieEvent, OrderInfo, Preview, SearchResult, ThreadState, TurnInput } from "./types";
-import { findLanguage, isPureYes, normalize, understand } from "./understand";
+import { findLanguage, isBrowsing, isPureYes, normalize, understand } from "./understand";
 
 /** The only tools a model may call. Previewing and placing orders are done by this file alone. */
 const MODEL_TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "cancel_order"];
@@ -31,6 +31,14 @@ const toCard = (d: SearchResult["alternatives"][number] | SearchResult["restaura
   ({ id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, vegType: d.veg_type, restaurant });
 const toCards = (r: SearchResult): DishCard[] =>
   [...r.restaurants.flatMap((x) => x.dishes.map((d) => toCard(d, x.name))), ...r.alternatives.map((d) => toCard(d, d.restaurant_name))];
+
+/** Dishes a reply names. Those with their restaurant or price come first, then in the order they are named. */
+function namedIn(text: string, dishes: DishCard[]): DishCard[] {
+  const lower = text.toLowerCase();
+  const at = (d: DishCard) => lower.indexOf(baseName(d.name).toLowerCase());
+  const vague = (d: DishCard) => Number(!lower.includes(d.restaurant.toLowerCase()) && !lower.includes(`₹${d.price}`));
+  return dishes.filter((d) => at(d) >= 0).sort((a, b) => vague(a) - vague(b) || at(a) - at(b));
+}
 
 export async function runTurn(t: Turn): Promise<TurnResult> {
   const started = Date.now();
@@ -84,6 +92,9 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
     return "add";
   }
 
+  const { offered } = state;
+  state.offered = undefined;
+
   // ----- Messages: read hard limits first, then decide -----
   const facts = understand(input.text);
   const limitsBefore = JSON.stringify(state.limits);
@@ -105,7 +116,7 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
     cart: cart.items.map((i) => ({ dishId: i.dish_id, name: i.name })),
     hasPendingPreview: state.pending?.turn === state.turn - 1,
     activeOrderId: state.activeOrderId,
-    justAsked: state.justAsked, lang: state.lang,
+    justAsked: state.justAsked, offered: offered?.ids, lang: state.lang,
   });
   state.justAsked = false;
 
@@ -124,6 +135,14 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
     case "cancel": {
       const r = await tools.call<OrderInfo>("cancel_order", { order_id: d.orderId });
       if (r.ok) { state.activeOrderId = null; emit({ type: "order", order: r.data }); say(p.cancelled(r.data.restaurant)); } else say(r.error.message);
+      return d.kind;
+    }
+    case "add_offered": {
+      const dish = state.shown.find((c) => c.id === d.dishId)!;
+      const r = await tools.call<Cart>("add_to_cart", withLimits("add_to_cart", { dish_id: d.dishId, quantity: facts.quantity ?? offered!.quantity, replace_cart: cart.items.length <= 1 }, state.limits));
+      if (!r.ok) { say(r.error.message); return d.kind; }
+      say(p.picked(dish.name, dish.price, dish.restaurant));
+      await preview(state, tools, emit, say, r.data);
       return d.kind;
     }
     case "set_quantity": {
@@ -155,6 +174,7 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   let cart = before;
   let found: DishCard[] = [];
   let nothingMatched = false;
+  let missed = false; // some search or add in this turn failed, so the user should choose what to do
   let said = "";
   const p = phrases[state.lang];
   // Every price the user could have been told truthfully in this turn.
@@ -184,10 +204,12 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
     const args = withLimits(name, name === "cancel_order" ? { order_id: state.activeOrderId } : raw, state.limits); // models mistype long ids
     if (name === "add_to_cart" && args.replace_cart && !mayReplace()) delete args.replace_cart;
     const r: ToolOutcome = await tools.call(name, args);
+    if (!r.ok) missed = true;
     if (!r.ok) return `Refused (${r.error.code}): ${r.error.message} ${r.error.next_step ?? ""}`;
     switch (name) {
       case "search_restaurants":
         nothingMatched = r.data.total_dishes === 0;
+        missed ||= nothingMatched || r.data.notes.length > 0;
         found = toCards(r.data);
         for (const d of found) known.add(d.price);
         return compactSearch(r.data);
@@ -250,14 +272,19 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   // The model said it added a dish but never did. If it named exactly one it was shown, do it now:
   // the limits still apply, and nothing is ordered without the user's yes.
   if (claimedFalsely.length && cartKey(cart) === cartKey(before)) {
-    const claim = claimedFalsely.join(" ").toLowerCase();
-    const seen = [...found, ...state.shown].filter((d) => claim.includes(baseName(d.name).toLowerCase()));
-    const exact = seen.filter((d) => claim.includes(d.restaurant.toLowerCase()) || claim.includes(`₹${d.price}`));
-    const pick = (exact.length ? exact : seen)[0];
+    const pick = namedIn(claimedFalsely.join(" "), [...found, ...state.shown])[0];
     if (pick && claimIn(claimedFalsely[0]!) === "changed") {
       await execute("add_to_cart", { dish_id: pick.id, quantity: asked ?? 1, replace_cart: true });
       if (cartKey(cart) !== cartKey(before)) say(p.added(pick.name, pick.price, pick.restaurant));
     }
+  }
+
+  // The user asked for food and good matches exist, but the model only listed them, or asked which one. Take its first choice, or the best match;
+  // the summary still waits for a yes. A question or "show me" gets the list.
+  if (cartKey(cart) === cartKey(before) && before.items.length === 0 && !missed && !cartProblem && !isBrowsing(text)) {
+    const pick = namedIn(said, found)[0] ?? (/\b(?:which|what would you|kaun\w*)\b.*\?/i.test(said) ? found[0] : undefined);
+    if (pick) await execute("add_to_cart", { dish_id: pick.id, quantity: asked ?? 1 });
+    if (pick && cartKey(cart) !== cartKey(before)) say(p.picked(pick.name, pick.price, pick.restaurant));
   }
 
   if (cartKey(cart) !== cartKey(before)) {
@@ -270,17 +297,18 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   if (cartProblem) say(cartProblem);
 
   // Nothing changed: show the dishes the reply mentions, or the best matches.
-  const lower = said.toLowerCase();
-  const mentioned = found.filter((c) => lower.includes(baseName(c.name).toLowerCase()));
+  const mentioned = namedIn(said, found);
   const cards = (mentioned.length ? mentioned : nothingMatched || gate.dropped.length || !said ? found : []).slice(0, 4);
   if (cards.length) { state.shown = cards; t.emit({ type: "options", dishes: cards }); }
   if (gate.dropped.length && cards.length) {
     say(p.closest(cards.slice(0, 2).map((c) => `${c.name} (₹${c.price}, ${c.restaurant})`).join(` ${p.or} `)));
     state.justAsked = true;
+    state.offered = { ids: cards.map((c) => c.id), quantity: asked ?? 1 };
     return "act";
   }
   if (!said) say(cards.length ? p.found : p.confused);
   state.justAsked = said.trimEnd().endsWith("?");
+  if (state.justAsked && cards.length) state.offered = { ids: cards.map((c) => c.id), quantity: asked ?? 1 };
   return "act";
 }
 

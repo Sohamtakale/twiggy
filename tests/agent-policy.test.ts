@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import intents from "../data/intents.json";
 import { decide, type PolicyState } from "../src/agent/policy";
-import { isPureNo, isPureYes, understand } from "../src/agent/understand";
+import { isAnyOfThese, isBrowsing, isPureNo, isPureYes, understand } from "../src/agent/understand";
 
 const idle: PolicyState = { cart: [], hasPendingPreview: false, activeOrderId: null, justAsked: false };
 const cart = [{ dishId: "D0001", name: "Masala Dosa" }];
@@ -51,6 +51,21 @@ describe("yes means yes", () => {
   it("recognises no", () => {
     expect(isPureNo("no, cancel it")).toBe(true);
     expect(isPureNo("no peanuts please")).toBe(false);
+  });
+});
+
+describe("leaving the choice to Genie", () => {
+  it.each(["ok, get me the closest alternative you have", "ok, get 10 of the closest alternative you have", "you choose", "either is fine", "any of them", "yes, the first one please", "koi bhi chalega", "aap choose karo"])(
+    "accepts %s", (t) => expect(isAnyOfThese(t)).toBe(true));
+  it.each(["neither", "not the first one", "the first one without onions", "any without peanuts", "something else", "yes", "the second one", "which is best?", "cancel"])(
+    "rejects %s", (t) => expect(isAnyOfThese(t)).toBe(false));
+  it("adds the first offered dish, and only when dishes were offered", () => {
+    expect(decide("you choose", { ...idle, justAsked: true, offered: ["D0001", "D0002"] })).toEqual({ kind: "add_offered", dishId: "D0001" });
+    expect(decide("you choose", { ...idle, justAsked: true }).kind).toBe("act");
+  });
+  it("tells looking from ordering", () => {
+    for (const t of ["which dessert places are open right now?", "show me jain food", "what do you have", "kya milega"]) expect([t, isBrowsing(t)]).toEqual([t, true]);
+    for (const t of ["jain food, gluten free", "get me a light jain lunch", "chicken biryani for two"]) expect([t, isBrowsing(t)]).toEqual([t, false]);
   });
 });
 

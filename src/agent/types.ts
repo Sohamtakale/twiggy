@@ -21,6 +21,8 @@ export type ThreadState = {
   limits: Limits;
   /** Dishes last shown, so "the second one" can be understood. */
   shown: DishCard[];
+  /** Dishes offered as a question in the last reply, best first, and how many the user wanted. */
+  offered?: { ids: string[]; quantity: number };
   /** Waiting for a yes. `turn` is when the user was shown it: only the very next message can accept it. */
   pending: { confirmationId: string; total: number; turn: number; secondStep: boolean } | null;
   activeOrderId: string | null;

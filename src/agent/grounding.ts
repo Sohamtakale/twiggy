@@ -19,7 +19,7 @@ export function isGrounded(text: string, known: Iterable<number>, quantities: It
 
 const NEGATED = /\b(?:not|never|cannot|can't|couldn't|haven't|didn't|wasn't|nahi|nahin)\b/i;
 const CLAIMS = {
-  changed: /\badded\b|\badd (?:kar|ho) (?:diya|di|gaya|gayi)\b|\bupdated (?:your|the) cart\b|\b(?:swapped|replaced|removed)\b/i,
+  changed: /\badded\b|\badd (?:kar|ho) (?:diya|di|gaya|gayi)\b|\bupdated (?:your|the) cart\b|\b(?:swapped|replaced|removed)\b|\b(?:adding|i'll add|i will add)\b(?!.*\b(?:would|could|if|exceeds?)\b).*\bto (?:your|the) cart\b/i,
   cancelled: /\bcancel(?:led|ed)\b|\bcancel (?:kar|ho) (?:diya|gaya)\b/i,
   placed: /\border (?:is |has been |was )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b/i,
 };
