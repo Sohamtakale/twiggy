@@ -55,3 +55,15 @@ test("a budget can be picked or typed, and is saved", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "What are you hungry for?" })).toBeVisible();
   expect((await (await page.request.get("/api/profile")).json()).profile.budget).toBe(955);
 });
+
+test("a far town is still refused when the main map search is down, and a street is not", async ({ page, context }) => {
+  await context.route("https://photon.komoot.io/**", (r) => r.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try as a guest" }).click();
+  await page.getByLabel("Delivery address").fill("baramati");
+  await page.getByRole("button", { name: "Start ordering" }).click();
+  await expect(page.locator(".where .error")).toContainText("Baramati is outside our delivery area");
+  await page.getByLabel("Delivery address").fill("7 Church Street");
+  await page.getByRole("button", { name: "Start ordering" }).click();
+  await expect(page.getByRole("heading", { name: "What are you hungry for?" })).toBeVisible();
+});

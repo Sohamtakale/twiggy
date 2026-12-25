@@ -67,7 +67,8 @@ Each result is read from the database, not written in advance. You can also type
 Bengaluru.
 
 Address search is [Photon](https://photon.komoot.io) and the map is [OpenStreetMap](https://www.openstreetmap.org/copyright), called from your browser. They receive the
-street or pin, never the flat number. If they are down, you can still save a typed address.
+street or pin, never the flat number. If Photon is down, Open-Meteo looks up the town or area
+instead, and if both are down you can still save a typed address.
 
 Weather for the suggestions comes from [Open-Meteo](https://open-meteo.com/). Only the city is sent.
 

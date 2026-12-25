@@ -17,6 +17,10 @@ export const test = base.extend({
         : PLACES.filter(([name]) => name.test(url.searchParams.get("q") ?? "")).map(([, place]) => place);
       return r.fulfill({ json: { features } });
     });
+    await context.route("https://geocoding-api.open-meteo.com/**", (r) => {
+      const place = PLACES.find(([name]) => name.test(new URL(r.request().url()).searchParams.get("name") ?? ""))?.[1];
+      return r.fulfill({ json: place ? { results: [{ name: place.properties.name, admin1: place.properties.state, latitude: place.geometry.coordinates[1], longitude: place.geometry.coordinates[0] }] } : {} });
+    });
     await use(context);
   },
 });

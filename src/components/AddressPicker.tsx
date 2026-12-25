@@ -69,7 +69,7 @@ export function AddressPicker({ value, city, problem, onChange, onCity, onProble
       {problem && <p className="error" role="alert">{problem}</p>}
       <AddressMap at={value.pin ?? CITIES[city]} pinned={value.pin !== null} onMove={(p) => void move(p)} />
       <div className="row"><button type="button" className="button quiet small" onClick={here} disabled={finding}>{finding ? "Finding you…" : "Use my location"}</button>
-        <small id="where-help">{value.pin ? "Pinned. Drag the pin to your exact door." : "Pick a match, tap the map, or drag the pin."} Search by <a href="https://photon.komoot.io">Photon</a>.</small></div>
+        <small id="where-help">{value.pin ? "Pinned. Drag the pin to your exact door." : "Pick a match, tap the map, or drag the pin."} Search by <a href="https://photon.komoot.io">Photon</a> and <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a>.</small></div>
       <label className="sub">Flat, floor or landmark<input name="flat" maxLength={60} placeholder="Flat 4B, near the metro" value={value.flat} onChange={(e) => onChange({ ...value, flat: e.target.value })} /></label>
     </div>
   );
