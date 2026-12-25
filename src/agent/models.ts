@@ -41,7 +41,7 @@ export function defaultChain(env: NodeJS.ProcessEnv = process.env): Candidate[] 
   add("Groq", groq, "qwen/qwen3.8-27b", 3_000, (apiKey) => createGroq({ apiKey })("qwen/qwen3.8-27b"));
   add("Groq", groq, "openai/gpt-oss-20b", 3_000, (apiKey) => createGroq({ apiKey })("openai/gpt-oss-20b"), lowEffort);
 
-  const nemotron = "nvidia/nemotron-3-ultra-550b-a55b:free";
+  const nemotron = "nvidia/nemotron-3.5-super-vl:free";
   add("OpenRouter", keysIn(env.OPENROUTER_API_KEY), nemotron, 15_000,
     (apiKey) => createOpenAICompatible({ name: "openrouter", baseURL: "https://openrouter.ai/api/v1", apiKey })(nemotron));
 

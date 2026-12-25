@@ -1,5 +1,5 @@
 // Runs intents end to end through Genie. Usage: pnpm eval [--ids 1,3] [--model gemini-3.5-flash-lite] [--set adversarial] [--fresh] [--parallel 2] [--pace 10000]
-// Finished intents are saved, so a run stopped by a free-tier limit continues where it left off.
+// Finished intents are saved, unless --ids is used, so a run stopped by a free-tier limit continues where it left off.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -78,6 +78,7 @@ async function converse(i: Case): Promise<TurnLog[]> {
 
 const rows = [...saved];
 const save = () => {
+  if (ids) return; // a quick look at a few tasks must not replace the saved results
   mkdirSync("evals/results", { recursive: true });
   rows.sort((a, b) => all.findIndex((x) => x.id === a.id) - all.findIndex((x) => x.id === b.id));
   writeFileSync(file, `${JSON.stringify({ set, chain: [...new Set(defaultChain().map((c) => c.id))], updatedAt: new Date().toISOString(), rows }, null, 1)}\n`);
