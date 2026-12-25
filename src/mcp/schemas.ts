@@ -79,6 +79,7 @@ export const cartOutput = z.object({
   eta_minutes: z.number().nullable(), budget: z.number().nullable(), over_budget: z.boolean(), warnings: z.array(z.string()),
 });
 export const previewOutput = cartOutput.extend({
+  next_step: z.string(),
   confirmation_id: z.string(), expires_at: isoDate, delivery_address: z.string(),
   needs_second_confirmation: z.boolean().describe("True above ₹2,000: the user will have to say yes twice."),
 });
