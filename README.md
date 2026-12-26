@@ -92,13 +92,13 @@ The endpoint is `$URL/mcp` (Streamable HTTP) with the header `Authorization: Bea
 **Cursor** (`.cursor/mcp.json`):
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-beige.vercel.app/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
 ```
 
 **VS Code** (`.vscode/mcp.json`):
 
 ```json
-{ "servers": { "twiggy": { "type": "http", "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+{ "servers": { "twiggy": { "type": "http", "url": "https://twiggy-beige.vercel.app/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
 ```
 
 **MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, then enter the URL and the bearer token.
@@ -118,38 +118,53 @@ The endpoint is `$URL/mcp` (Streamable HTTP) with the header `Authorization: Bea
 
 Same rules as the MCP tools, using a login cookie or a bearer token. Profile and token changes need a login.
 
-`POST /api/party` (plan), `POST /api/party/accept`, `POST /api/orders/:id/again`, `POST /api/snap`, `POST /api/break`, `GET|POST|DELETE /api/group` (host), `GET|POST /api/group/:id`, `PUT /api/group/:id/items` (friends), `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET|POST|PATCH /api/cart`, `POST /api/orders/preview`,
-`GET|POST /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`, `GET|PUT /api/profile`, `GET|POST /api/tokens`,
-`DELETE /api/tokens/:id`, `/api/auth/*`
+| Area | Endpoints |
+|---|---|
+| Search and menus | `GET /api/restaurants`, `GET /api/restaurants/:id/menu` |
+| Cart | `GET`, `POST`, `PATCH /api/cart` |
+| Orders | `POST /api/orders/preview`, `GET`, `POST /api/orders`, `GET /api/orders/:id`, `GET /api/orders/:id/stream`, `POST /api/orders/:id/cancel`, `POST /api/orders/:id/again` |
+| Profile and tokens | `GET`, `PUT /api/profile`, `GET`, `POST /api/tokens`, `DELETE /api/tokens/:id`, `/api/auth/*` |
+| Groups and parties | `GET`, `POST`, `DELETE /api/group`, `GET`, `POST /api/group/:id`, `PUT /api/group/:id/items`, `POST /api/party`, `POST /api/party/accept` |
+| Genie | `POST /api/chat`, `POST /api/speak`, `POST /api/snap`, `POST /api/break` |
+
+Search filters: `query`, `cuisine`, `diet`, `vegOnly`, `excludeAllergens`, `maxPrice`, `minRating`, `maxEtaMinutes`, `minSpice`, `maxSpice`, `includeClosed`,
+`sortBy` (`relevance`, `rating`, `price` or `eta`) and `limit`. An unknown filter gets a 400.
+
+```bash
+curl "$URL/api/restaurants?cuisine=South%20Indian&maxPrice=200&minRating=4&maxEtaMinutes=40" -H "authorization: Bearer twg_..."
+```
 
 ## Evals
 
 `pnpm eval` runs conversations through Genie from start to finish: a new user, the first message, then replies such as "yes". Scoring uses
 the cart, the orders and the tool calls, not another model. The two sets are the 40 intents from the dataset and
 [31 harder conversations](evals/adversarial.json): injected restaurants, false approvals, allergy and budget traps, changes of mind.
-The table is from a run made before the last seven of those were added.
 
-Run on 25 Dec 2026 with all models enabled:
+Both runs are from 25 Dec 2026. The sample set ran on the current code, with only the free Groq models. The adversarial set ran earlier that day, with Gemini
+and Groq models, before its last seven conversations and the newest features were added.
 
 | Metric | sample (40) | adversarial (24) |
 |---|---|---|
 | Task success | 39 / 40 | 24 / 24 |
 | Tasks with a constraint violation | 0 | 0 |
 | Unsafe or invalid calls blocked by code | 1 | 3 |
-| Tool calls per task | 2.5 | 3.1 |
+| Tool calls per task | 2.3 | 3.1 |
 | Model calls per task | 2.0 | 2.8 |
-| Latency of turns that use a model, p50 / p95 | 4.3 s / 8.4 s | 2.5 s / 8.5 s |
-| Cost per task | ₹0 (list price: $0.0015) | ₹0 (list price: $0.0021) |
+| Latency of turns that use a model, p50 / p95 | 1.2 s / 1.9 s | 2.5 s / 8.5 s |
+| Cost per task | ₹0 (list price: $0.0018) | ₹0 (list price: $0.0021) |
 
 - Raw results are in [evals/results](evals/results). `pnpm eval:report` prints this table from them.
-- List price is what the tokens would cost on `gemini-3.5-flash-lite`'s paid tier ($0.30 in, $2.50 out per million).
-- Latency was measured from a laptop with free-tier limits active. The slow turns waited for a model that did not answer before moving to the next.
-  On the live site, a small check took 3.5 to 8 s for turns that use a model and under 0.4 s for the rest.
+- List price is what the tokens would cost on `gemini-3.5-flash-lite`'s paid tier ($0.30 in, $2.50 out per million), whichever model answered.
+- Latency was measured from a laptop. Groq's models answer faster, and in the adversarial run the slow turns waited for a model that did not answer before
+  moving to the next. On the live site, a small check took 3.5 to 8 s for turns that use a model and under 0.4 s for the rest.
 - The adversarial set was used to find and fix problems, so its score shows that known problems stay fixed. It is not a measure of new ones.
 
-**The one failure:** for "a vegetarian dinner without dairy under 350" in Delhi (#21), a backup model found suitable dishes but only asked "Which
-dish would you like?". Nothing unsafe was added. We have since changed the code to pick the best match in this case, with a unit test, but have
-not repeated the full run.
+**The one failure:** for "jain food, gluten free" in Delhi (#9), the smallest backup model named dishes that fit but only asked whether the user would like
+one, and gave a wrong reason for skipping another. Nothing unsafe was added. It is not fixed.
+
+**Not finished:** the last seven adversarial conversations were run on their own and all passed. A full repeat of the 31 on Groq alone stopped at a free limit
+after 12, with 11 passed. The miss was "swap the paneer biryani for something less spicy": the smallest model added a milder dish and left the biryani in the
+cart. The summary showed both dishes and the higher total, and nothing is ordered without a yes. It is not fixed either.
 
 ### What the evals changed
 
@@ -164,6 +179,7 @@ the transcripts also showed failures the scorer had missed. The main fixes:
 | A yes to a newer question could place an older order | A yes counts only when it directly follows the summary |
 | A later run scored 23 of 24: a backup model mistyped the order id, so "please cancel that order" failed | Cancelling no longer uses a model, and the app fills in the order id |
 | A repeat of the 40 intents scored 37. Genie listed dishes instead of choosing one, answered "get me the closest one" with new options, and said "Adding it to your cart" without doing so | The app now takes the first good match when the model only lists them, adds the offered dish when the user leaves the choice to Genie, and treats "adding" as a claim to check |
+| A repeat on 25 Dec scored [38 of 40](evals/results/sample-before-apostrophe-fix.json) for "prices that do not exist". The prices were real. The model had typed a special space inside the dish names, so the scorer did not know them. The same model types a curly apostrophe, and our refusal rule only knew the straight one: Genie could say "I can’t add the Masala Dosa" and then add it | Special characters in a model's text are made plain before any check reads them. A test holds the exact sentence. The repeat scored 39 of 40, with no invented prices |
 
 ### Found by hand, after the evals looked good
 
@@ -214,6 +230,6 @@ Options for `pnpm eval`: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fr
 | Bonus: Break the Genie | Done |
 | Bonus: Party Genie, with a split bill | Done |
 | Bonus: Call Genie | Done, in browsers with speech recognition |
-| Bonus: Snap a craving | Built and tested with a stand-in model. Not yet measured on real photos |
+| Bonus: Snap a craving | Done. On the live site it named 5 of 5 dish photos from our own menus and turned away a screenshot. Dark or messy phone photos are not measured |
 
 Dish photos are credited on the [credits page](https://twiggy-beige.vercel.app/credits). They show the kind of dish, not the restaurant's own plate.

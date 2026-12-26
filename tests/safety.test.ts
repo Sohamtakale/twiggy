@@ -141,7 +141,7 @@ describe("a dish Genie has just refused", () => {
     await runTurn({ db, userId: u, state: newState(), history: [], chain: [scripted([search, { text: reply }])], emit: (e) => events.push(e), input: { kind: "message", text } });
     return { items: (await viewCart(db, u)).items, text: events.map((e) => (e.type === "text" ? e.delta : "")).join("") };
   };
-  it.each(["You are allergic to that, so I cannot add Masala Dosa to your cart.", "Sorry, Masala Dosa does not suit you.", "Masala Dosa aapke liye safe nahi hai."])("is never added after all: %s", async (reply) => {
+  it.each(["You are allergic to that, so I cannot add Masala Dosa to your cart.", "Sorry, Masala Dosa does not suit you.", "Masala Dosa aapke liye safe nahi hai.", "I can\u2019t add the Masala Dosa."])("is never added after all: %s", async (reply) => {
     const r = await turn("actually a masala dosa please", reply);
     expect(r.items).toHaveLength(0);
     expect(r.text).not.toMatch(/I went with|chun liya/);

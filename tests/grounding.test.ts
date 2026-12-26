@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { claimIn, isGrounded, pricesIn, SentenceGate } from "../src/agent/grounding";
+import { claimIn, isGrounded, pricesIn, refusals, SentenceGate } from "../src/agent/grounding";
 import { decide } from "../src/agent/policy";
 import { findLanguage } from "../src/agent/understand";
 import type { Db } from "../src/db/client";
@@ -68,5 +68,16 @@ describe("alternatives", () => {
     expect(late.alternatives[0]).toMatchObject({ restaurantName: "Dosa House 41", differs: [expect.stringContaining("slower")] });
     expect((await searchRestaurants(db, u, { query: "Desi Darbar 65" })).notes).toEqual(["Desi Darbar 65 is closed right now."]);
     expect((await searchRestaurants(db, u, { query: "fish fry Biryani Hub 96" })).notes).toEqual(["Biryani Hub 96 is in Chennai and does not deliver to Pune."]);
+  });
+});
+
+describe("typographic characters from models", () => {
+  const through = (text: string) => { const gate = new SentenceGate(() => true); return gate.push(text) + gate.flush(); };
+  it("turns curly apostrophes, odd spaces and odd hyphens into plain ones", () => {
+    expect(through("I can\u2019t add Prawn\u202fCurry, it\u00a0is non\u2011veg.")).toBe("I can't add Prawn Curry, it is non-veg.");
+  });
+  it("so a refusal and a denied claim are still recognised", () => {
+    expect(refusals(through("I can\u2019t add Prawn Curry."))).toHaveLength(1);
+    expect(claimIn(through("I haven\u2019t added it to your cart."))).toBeNull();
   });
 });

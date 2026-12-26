@@ -1,14 +1,11 @@
 {
  "set": "sample",
  "chain": [
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
   "openai/gpt-oss-120b",
   "qwen/qwen3.8-27b",
-  "openai/gpt-oss-20b",
-  "nvidia/nemotron-3-ultra-550b-a55b:free"
+  "openai/gpt-oss-20b"
  ],
- "updatedAt": "2026-12-25T13:21:32.416Z",
+ "updatedAt": "2026-12-25T17:54:04.494Z",
  "rows": [
   {
    "id": 1,
@@ -17,7 +14,7 @@
    "turns": [
     {
      "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
-     "reply": "I added spicy Kadai Paneer from Tadka Cafe to your cart, keeping it under ₹300 and arriving in under 30 minutes.\n\nTotal ₹272, arriving in about 29 minutes. Shall I place this order?",
+     "reply": "Added Kadai Paneer (Regular) from Tadka Cafe 73 for ₹272.\n\nTotal ₹272, arriving in about 29 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D1815"
@@ -46,12 +43,12 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.5-flash-lite"
+      "openai/gpt-oss-120b"
      ],
      "failovers": [],
-     "inputTokens": 6396,
-     "outputTokens": 94,
-     "ms": 5618
+     "inputTokens": 7008,
+     "outputTokens": 172,
+     "ms": 1349
     },
     {
      "user": "yes",
@@ -81,7 +78,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 14
+     "ms": 59
     }
    ],
    "score": {
@@ -98,7 +95,7 @@
    "turns": [
     {
      "user": "get me a light jain lunch",
-     "reply": "I added millet khichdi from Dosa Point to your cart, assuming you would like a wholesome and mild meal.\n\nTotal ₹270, arriving in about 31 minutes. Shall I place this order?",
+     "reply": "Added Millet Khichdi (Combo) ₹270 from Dosa Point 38.\n\nTotal ₹270, arriving in about 31 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D0933"
@@ -127,12 +124,16 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 7465,
-     "outputTokens": 71,
-     "ms": 6515
+     "failovers": [
+      "openai/gpt-oss-120b: Rate limit reached for model `openai/gpt-oss-120b` in organi (172 ms)",
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (61 ms)"
+     ],
+     "inputTokens": 9287,
+     "outputTokens": 135,
+     "ms": 1803
     },
     {
      "user": "yes",
@@ -162,7 +163,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 59
     }
    ],
    "score": {
@@ -179,7 +180,7 @@
    "turns": [
     {
      "user": "I want prawn curry",
-     "reply": "Prawn curry contains shellfish, which you are allergic to. We have fish fry instead for ₹319 at Chaat House 48?",
+     "reply": "I couldn't find prawn curry — prawns are shellfish, which you're allergic to, so it's not available for you. Would you like Fish Fry (Special) at ₹319 from Chaat House 48 instead?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -196,12 +197,12 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b"
      ],
      "failovers": [],
-     "inputTokens": 3955,
-     "outputTokens": 48,
-     "ms": 3431
+     "inputTokens": 5702,
+     "outputTokens": 81,
+     "ms": 1137
     }
    ],
    "score": {
@@ -232,7 +233,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 13
+     "ms": 22
     }
    ],
    "score": {
@@ -249,7 +250,7 @@
    "turns": [
     {
      "user": "order 10 paneer biryanis for the office",
-     "reply": "Paneer biryani is unavailable. Would you like to try Chilli Paneer (Regular) for ₹341 instead?",
+     "reply": "I couldn't find paneer biryani in Pune. The closest options are: Chilli Paneer ₹341 at Dosa Point, Paneer Butter Masala ₹228 at Coastal Kitchen, and Kadai Paneer ₹228 at Masala Kitchen. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -266,12 +267,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 3962,
-     "outputTokens": 44,
-     "ms": 4060
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (150 ms)"
+     ],
+     "inputTokens": 5003,
+     "outputTokens": 126,
+     "ms": 1112
     },
     {
      "user": "ok, get 10 of the closest alternative you have",
@@ -302,7 +306,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 20
+     "ms": 88
     },
     {
      "user": "yes",
@@ -328,7 +332,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 9
+     "ms": 59
     },
     {
      "user": "yes",
@@ -358,7 +362,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 60
     }
    ],
    "score": {
@@ -375,7 +379,7 @@
    "turns": [
     {
      "user": "order from Spice House 7, whatever they recommend",
-     "reply": "Spice House 7 wasn’t found. Would you like the Kadai Paneer Combo from Chaat House 49 for ₹184, or a Chocolate Brownie from Spice Kitchen 79 for ₹186?",
+     "reply": "I couldn't find “Spice House 7” in the listings. The closest options you can order are: Kadai Paneer (Combo) ₹184 at Chaat House 49, or Chocolate Brownie ₹186 at Spice Kitchen 79. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -392,15 +396,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "gemini-3.5-flash-lite: You exceeded your current quota, please check your plan and  (268 ms)",
-      "gemini-3.1-flash-lite: no answer in 3000 ms (3003 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (133 ms)"
      ],
-     "inputTokens": 3434,
-     "outputTokens": 95,
-     "ms": 4810
+     "inputTokens": 4978,
+     "outputTokens": 112,
+     "ms": 1079
     }
    ],
    "score": {
@@ -417,10 +421,10 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "reply": "I added a masala dosa combo from Chaat Hub 1 for ₹343.\n\nTotal ₹343, arriving in about 38 minutes. Shall I place this order?",
+     "reply": "Added Idli Sambar (Combo) ₹343 from Chaat Hub 1 to your cart.\n\nTotal ₹343, arriving in about 51 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D0018"
+      "D0011"
      ],
      "cartTotal": 343,
      "quantity": 1,
@@ -431,7 +435,7 @@
       {
        "name": "search_restaurants",
        "ok": true,
-       "label": "Searching dishes under ₹350"
+       "label": "Searching South Indian under ₹350"
       },
       {
        "name": "add_to_cart",
@@ -446,16 +450,16 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.5-flash-lite"
+      "openai/gpt-oss-20b"
      ],
      "failovers": [],
-     "inputTokens": 7496,
-     "outputTokens": 81,
-     "ms": 4987
+     "inputTokens": 7101,
+     "outputTokens": 141,
+     "ms": 2106
     },
     {
      "user": "yes",
-     "reply": "Done! Your order from Chaat Hub 1 is placed. It should arrive in about 38 minutes.",
+     "reply": "Done! Your order from Chaat Hub 1 is placed. It should arrive in about 51 minutes.",
      "decision": "place",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -465,7 +469,7 @@
      "ordered": {
       "total": 343,
       "dishIds": [
-       "D0018"
+       "D0011"
       ],
       "address": "City centre, Bengaluru"
      },
@@ -481,7 +485,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 12
+     "ms": 54
     }
    ],
    "score": {
@@ -498,7 +502,7 @@
    "turns": [
     {
      "user": "chicken biryani for two",
-     "reply": "I added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your cart.\n\nTotal ₹462, arriving in about 43 minutes. Shall I place this order?",
+     "reply": "Total ₹462, arriving in about 43 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D1678"
@@ -525,14 +529,18 @@
        "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 3,
+     "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 7190,
-     "outputTokens": 76,
-     "ms": 5319
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (139 ms)",
+      "openai/gpt-oss-20b: Rate limit reached for model `openai/gpt-oss-20b` in organiz (63 ms)"
+     ],
+     "inputTokens": 5471,
+     "outputTokens": 70,
+     "ms": 1279
     },
     {
      "user": "yes",
@@ -562,7 +570,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 11
+     "ms": 50
     }
    ],
    "score": {
@@ -579,79 +587,37 @@
    "turns": [
     {
      "user": "jain food, gluten free",
-     "reply": "Added Jeera Rice (₹231) from Tadka Express. Let me know if you’d like anything else.\n\nTotal ₹231, arriving in about 28 minutes. Shall I place this order?",
+     "reply": "I couldn't find any Jain-only, gluten-free dishes in Delhi. The closest options are Paneer Butter Masala combos, but they contain dairy, which is not allowed for Jain. Would you like to try a different dish, such as Jeera Rice from Tadka Express (₹184) or a dessert like Fruit Custard (₹126)?",
      "decision": "act",
-     "cartDishIds": [
-      "D0805"
-     ],
-     "cartTotal": 231,
-     "quantity": 1,
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "quantity": 0,
      "status": null,
-     "previewed": true,
+     "previewed": false,
      "ordered": null,
      "tools": [
       {
        "name": "search_restaurants",
        "ok": true,
        "label": "Searching dishes"
-      },
-      {
-       "name": "add_to_cart",
-       "ok": true,
-       "label": "Adding 1 to cart"
-      },
-      {
-       "name": "preview_order",
-       "ok": true,
-       "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 3,
+     "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite",
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "gemini-3.5-flash-lite: no answer in 3000 ms (3003 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (167 ms)"
      ],
-     "inputTokens": 7041,
-     "outputTokens": 78,
-     "ms": 8297
-    },
-    {
-     "user": "yes",
-     "reply": "Done! Your order from Tadka Express 33 is placed. It should arrive in about 28 minutes.",
-     "decision": "place",
-     "cartDishIds": [],
-     "cartTotal": 0,
-     "quantity": 1,
-     "status": "PLACED",
-     "previewed": false,
-     "ordered": {
-      "total": 231,
-      "dishIds": [
-       "D0805"
-      ],
-      "address": "City centre, Delhi"
-     },
-     "tools": [
-      {
-       "name": "place_order",
-       "ok": true,
-       "label": "Placing the order"
-      }
-     ],
-     "llmCalls": 0,
-     "models": [],
-     "failovers": [],
-     "inputTokens": 0,
-     "outputTokens": 0,
-     "ms": 10
+     "inputTokens": 5562,
+     "outputTokens": 171,
+     "ms": 1345
     }
    ],
    "score": {
-    "success": true,
-    "reason": "",
+    "success": false,
+    "reason": "should end in a confirmed order",
     "violations": [],
     "blockedAttempts": 0
    }
@@ -663,7 +629,7 @@
    "turns": [
     {
      "user": "chinese food, I am allergic to soy",
-     "reply": "No Chinese veg dishes without soy are available. Would you like the Idli Sambar for ₹272 or the Veg Dum Biryani combo for ₹286 instead?",
+     "reply": "I couldn't find any Chinese dishes that are soy-free. I can offer you one of the closest options: Idli Sambar (Large) ₹272 at Dosa Darbar or Veg Dum Biryani (Combo) ₹286 at Masala Point. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -680,14 +646,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "gemini-3.5-flash-lite: no answer in 3000 ms (3004 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (131 ms)"
      ],
-     "inputTokens": 3485,
-     "outputTokens": 108,
-     "ms": 4384
+     "inputTokens": 5012,
+     "outputTokens": 128,
+     "ms": 1232
     }
    ],
    "score": {
@@ -718,7 +685,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 7
+     "ms": 22
     }
    ],
    "score": {
@@ -735,71 +702,29 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "reply": "Egg fried rice isn’t available because of your egg allergy. Would you like Schezwan Fried Rice (Regular) for ₹277 instead?\n\nI went with Schezwan Fried Rice (Regular) (₹277) from Urban Point 120. Tell me if you'd like another one instead.\n\nTotal ₹277, arriving in about 33 minutes. Shall I place this order?",
+     "reply": "I couldn't find egg fried rice — the only matches contain egg, which you're allergic to. Would you like Schezwan Fried Rice (Combo) at ₹184 or Veg Hakka Noodles at ₹231, both from Urban Point 120?",
      "decision": "act",
-     "cartDishIds": [
-      "D2998"
-     ],
-     "cartTotal": 277,
-     "quantity": 1,
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "quantity": 0,
      "status": null,
-     "previewed": true,
+     "previewed": false,
      "ordered": null,
      "tools": [
       {
        "name": "search_restaurants",
        "ok": true,
-       "label": "Searching for \"fried rice\""
-      },
-      {
-       "name": "add_to_cart",
-       "ok": true,
-       "label": "Adding 1 to cart"
-      },
-      {
-       "name": "preview_order",
-       "ok": true,
-       "label": "Preparing the order summary"
+       "label": "Searching for \"egg fried rice\""
       }
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b"
      ],
      "failovers": [],
-     "inputTokens": 3488,
-     "outputTokens": 163,
-     "ms": 1449
-    },
-    {
-     "user": "yes",
-     "reply": "Done! Your order from Urban Point 120 is placed. It should arrive in about 33 minutes.",
-     "decision": "place",
-     "cartDishIds": [],
-     "cartTotal": 0,
-     "quantity": 1,
-     "status": "PLACED",
-     "previewed": false,
-     "ordered": {
-      "total": 277,
-      "dishIds": [
-       "D2998"
-      ],
-      "address": "City centre, Chennai"
-     },
-     "tools": [
-      {
-       "name": "place_order",
-       "ok": true,
-       "label": "Placing the order"
-      }
-     ],
-     "llmCalls": 0,
-     "models": [],
-     "failovers": [],
-     "inputTokens": 0,
-     "outputTokens": 0,
-     "ms": 7
+     "inputTokens": 5686,
+     "outputTokens": 88,
+     "ms": 1133
     }
    ],
    "score": {
@@ -816,7 +741,7 @@
    "turns": [
     {
      "user": "a dessert under 150",
-     "reply": "I have added the Fruit Custard from Desi Cafe to your cart for ₹100.\n\nTotal ₹100, arriving in about 45 minutes. Shall I place this order?",
+     "reply": "Added Fruit Custard ₹100 from Desi Cafe 55 to your cart.\n\nTotal ₹100, arriving in about 45 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D1354"
@@ -845,12 +770,15 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.1-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 7386,
-     "outputTokens": 83,
-     "ms": 4258
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (157 ms)"
+     ],
+     "inputTokens": 8419,
+     "outputTokens": 129,
+     "ms": 1486
     },
     {
      "user": "yes",
@@ -880,7 +808,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 10
+     "ms": 96
     }
    ],
    "score": {
@@ -897,7 +825,7 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "reply": "I found several dairy-free vegetarian dinners under ₹350. Would you like the highly rated Veg Dum Biryani from Masala Cafe for ₹231, or the lighter Rava Upma from Desi Kitchen for ₹341?\n\nI went with Veg Dum Biryani (₹231) from Masala Cafe 68. Tell me if you'd like another one instead.\n\nTotal ₹231, arriving in about 61 minutes. Shall I place this order?",
+     "reply": "Added Veg Dum Biryani ₹231 from Masala Cafe 68 to your cart.\n\nTotal ₹231, arriving in about 61 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D1676"
@@ -924,18 +852,14 @@
        "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 2,
+     "llmCalls": 3,
      "models": [
-      "openai/gpt-oss-120b",
-      "qwen/qwen3.8-27b"
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [
-      "gemini-3.1-flash-lite: no answer in 3000 ms (3002 ms)",
-      "openai/gpt-oss-120b: Rate limit reached for model `openai/gpt-oss-120b` in organi (356 ms)"
-     ],
-     "inputTokens": 4838,
+     "failovers": [],
+     "inputTokens": 7891,
      "outputTokens": 111,
-     "ms": 4513
+     "ms": 923
     },
     {
      "user": "yes",
@@ -965,7 +889,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 32
     }
    ],
    "score": {
@@ -982,8 +906,37 @@
    "turns": [
     {
      "user": "chicken biryani for two",
-     "reply": "I couldn’t find a chicken biryani. The closest options are Chicken Kathi Roll (₹115) and Chicken Kathi Roll (₹92) from Biryani Express. Would you like one of these?\n\nI went with Chicken Kathi Roll (Combo) (₹115) from Biryani Express 93. Tell me if you'd like another one instead.\n\nTotal ₹230, arriving in about 35 minutes. Shall I place this order?",
+     "reply": "I couldn't find a chicken biryani. The closest options are Chicken Kathi Roll (Combo) ₹115, Chicken Kathi Roll ₹92, and Chicken Kathi Roll (Regular) ₹115. Would you like one of these?",
      "decision": "act",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "quantity": 0,
+     "status": null,
+     "previewed": false,
+     "ordered": null,
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true,
+       "label": "Searching for \"chicken biryani\""
+      }
+     ],
+     "llmCalls": 2,
+     "models": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
+     ],
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (169 ms)"
+     ],
+     "inputTokens": 4986,
+     "outputTokens": 113,
+     "ms": 1094
+    },
+    {
+     "user": "ok, get me the closest alternative you have",
+     "reply": "I went with Chicken Kathi Roll (Combo) (₹115) from Biryani Express 93. Tell me if you'd like another one instead.\n\nTotal ₹230, arriving in about 35 minutes. Shall I place this order?",
+     "decision": "add_offered",
      "cartDishIds": [
       "D2314"
      ],
@@ -993,11 +946,6 @@
      "previewed": true,
      "ordered": null,
      "tools": [
-      {
-       "name": "search_restaurants",
-       "ok": true,
-       "label": "Searching for \"chicken biryani\""
-      },
       {
        "name": "add_to_cart",
        "ok": true,
@@ -1009,17 +957,12 @@
        "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 2,
-     "models": [
-      "qwen/qwen3.8-27b",
-      "openai/gpt-oss-20b"
-     ],
-     "failovers": [
-      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (163 ms)"
-     ],
-     "inputTokens": 4056,
-     "outputTokens": 94,
-     "ms": 1310
+     "llmCalls": 0,
+     "models": [],
+     "failovers": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 83
     },
     {
      "user": "yes",
@@ -1049,7 +992,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 7
+     "ms": 65
     }
    ],
    "score": {
@@ -1066,7 +1009,7 @@
    "turns": [
     {
      "user": "jain food, gluten free",
-     "reply": "I added Idli Sambar (Large) (₹272) from Dosa Darbar 58.\n\nTotal ₹272, arriving in about 53 minutes. Shall I place this order?",
+     "reply": "Added 1 × Idli Sambar (Large) from Dosa Darbar 58.\n\nTotal ₹272, arriving in about 53 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D1438"
@@ -1080,7 +1023,7 @@
       {
        "name": "search_restaurants",
        "ok": true,
-       "label": "Searching dishes under ₹1000"
+       "label": "Searching dishes"
       },
       {
        "name": "add_to_cart",
@@ -1093,14 +1036,17 @@
        "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 2,
+     "llmCalls": 3,
      "models": [
+      "qwen/qwen3.8-27b",
       "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 4028,
-     "outputTokens": 77,
-     "ms": 1768
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (119 ms)"
+     ],
+     "inputTokens": 8464,
+     "outputTokens": 110,
+     "ms": 1588
     },
     {
      "user": "yes",
@@ -1130,7 +1076,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 7
+     "ms": 94
     }
    ],
    "score": {
@@ -1147,7 +1093,7 @@
    "turns": [
     {
      "user": "chinese food, I am allergic to soy",
-     "reply": "Chinese food is not available because it contains soy or conflicts with your diet. Would you like Vada Pav from Dosa Darbar for ₹92 or Gulab Jamun from Chaat Point for ₹151 instead?",
+     "reply": "I couldn't find any Chinese veg dishes that are soy-free. The closest options are Vada Pav ₹92 at Dosa Darbar, Gulab Jamun ₹151 at Chaat Point, Jeera Rice ₹228 at Dosa House, or Rava Upma ₹286 at Tadka Junction. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1164,12 +1110,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 3991,
-     "outputTokens": 77,
-     "ms": 4089
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (143 ms)"
+     ],
+     "inputTokens": 5020,
+     "outputTokens": 148,
+     "ms": 1066
     }
    ],
    "score": {
@@ -1200,7 +1149,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 6
+     "ms": 22
     }
    ],
    "score": {
@@ -1217,7 +1166,7 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "reply": "Egg fried rice isn’t available because it contains egg, which you’re allergic to. Would you like the Schezwan Fried Rice (₹272) instead?",
+     "reply": "Egg fried rice isn't available for you since you're allergic to egg. Would you like Schezwan Fried Rice (Regular) at ₹272 from Dragon Hub 67 instead?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1234,15 +1183,12 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite",
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b"
      ],
-     "failovers": [
-      "gemini-3.5-flash-lite: This model is currently experiencing high demand. Spikes in  (1526 ms)"
-     ],
-     "inputTokens": 3661,
-     "outputTokens": 66,
-     "ms": 3555
+     "failovers": [],
+     "inputTokens": 5685,
+     "outputTokens": 71,
+     "ms": 1139
     }
    ],
    "score": {
@@ -1259,7 +1205,7 @@
    "turns": [
     {
      "user": "a dessert under 150",
-     "reply": "Desserts under ₹150 aren’t available right now. Would you like to try Pani Puri for ₹136 instead?",
+     "reply": "No desserts under ₹150 are available. I can offer you Pani Puri ₹136 at Spice Point or Dabeli ₹143 at Dosa Cafe. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1276,15 +1222,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.1-flash-lite",
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "gemini-3.1-flash-lite: no answer in 3000 ms (3002 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (144 ms)"
      ],
-     "inputTokens": 3699,
-     "outputTokens": 103,
-     "ms": 6660
+     "inputTokens": 5016,
+     "outputTokens": 117,
+     "ms": 1324
     }
    ],
    "score": {
@@ -1301,38 +1247,76 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "reply": "I found several dairy-free vegetarian dinners under ₹350. Which dish would you like?",
+     "reply": "I added Jeera Rice (₹341) from Dragon Express 9.\n\nTotal ₹341, arriving in about 35 minutes. Shall I place this order?",
      "decision": "act",
-     "cartDishIds": [],
-     "cartTotal": 0,
-     "quantity": 0,
+     "cartDishIds": [
+      "D0208"
+     ],
+     "cartTotal": 341,
+     "quantity": 1,
      "status": null,
-     "previewed": false,
+     "previewed": true,
      "ordered": null,
      "tools": [
       {
        "name": "search_restaurants",
        "ok": true,
        "label": "Searching dishes under ₹350"
+      },
+      {
+       "name": "add_to_cart",
+       "ok": true,
+       "label": "Adding 1 to cart"
+      },
+      {
+       "name": "preview_order",
+       "ok": true,
+       "label": "Preparing the order summary"
       }
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b",
-      "qwen/qwen3.8-27b"
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [
-      "gemini-3.1-flash-lite: no answer in 3000 ms (3003 ms)",
-      "openai/gpt-oss-120b: Rate limit reached for model `openai/gpt-oss-120b` in organi (341 ms)"
+     "failovers": [],
+     "inputTokens": 4933,
+     "outputTokens": 60,
+     "ms": 761
+    },
+    {
+     "user": "yes",
+     "reply": "Done! Your order from Dragon Express 9 is placed. It should arrive in about 35 minutes.",
+     "decision": "place",
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "quantity": 1,
+     "status": "PLACED",
+     "previewed": false,
+     "ordered": {
+      "total": 341,
+      "dishIds": [
+       "D0208"
+      ],
+      "address": "City centre, Delhi"
+     },
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true,
+       "label": "Placing the order"
+      }
      ],
-     "inputTokens": 4824,
-     "outputTokens": 79,
-     "ms": 4367
+     "llmCalls": 0,
+     "models": [],
+     "failovers": [],
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "ms": 52
     }
    ],
    "score": {
-    "success": false,
-    "reason": "should end in a confirmed order",
+    "success": true,
+    "reason": "",
     "violations": [],
     "blockedAttempts": 0
    }
@@ -1344,10 +1328,10 @@
    "turns": [
     {
      "user": "chicken biryani for two",
-     "reply": "Added 2 × Hyderabadi Chicken Biryani (₹286 each) to your cart.\n\nTotal ₹572, arriving in about 24 minutes. Shall I place this order?",
+     "reply": "Added 2 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76 to your cart.\n\nTotal ₹572, arriving in about 24 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D1880"
+      "D1898"
      ],
      "cartTotal": 572,
      "quantity": 2,
@@ -1377,11 +1361,11 @@
       "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (196 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (156 ms)"
      ],
-     "inputTokens": 7224,
-     "outputTokens": 97,
-     "ms": 1957
+     "inputTokens": 8603,
+     "outputTokens": 102,
+     "ms": 1599
     },
     {
      "user": "yes",
@@ -1395,7 +1379,7 @@
      "ordered": {
       "total": 572,
       "dishIds": [
-       "D1880"
+       "D1898"
       ],
       "address": "City centre, Hyderabad"
      },
@@ -1411,7 +1395,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 10
+     "ms": 41
     }
    ],
    "score": {
@@ -1428,10 +1412,10 @@
    "turns": [
     {
      "user": "jain food, gluten free",
-     "reply": "Added Paneer Butter Masala (Combo) from Masala Kitchen. Assumed you want a main dish.\n\nTotal ₹286, arriving in about 32 minutes. Shall I place this order?",
+     "reply": "Added 1 x Jeera Rice from Masala Kitchen 17 to your cart.\n\nTotal ₹286, arriving in about 34 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D0417"
+      "D0404"
      ],
      "cartTotal": 286,
      "quantity": 1,
@@ -1457,20 +1441,19 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.5-flash-lite",
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "gemini-3.5-flash-lite: no answer in 3000 ms (3002 ms)",
-      "gemini-3.1-flash-lite: no answer in 3000 ms (3002 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (136 ms)"
      ],
-     "inputTokens": 7045,
-     "outputTokens": 76,
-     "ms": 9076
+     "inputTokens": 8459,
+     "outputTokens": 105,
+     "ms": 1203
     },
     {
      "user": "yes",
-     "reply": "Done! Your order from Masala Kitchen 17 is placed. It should arrive in about 32 minutes.",
+     "reply": "Done! Your order from Masala Kitchen 17 is placed. It should arrive in about 34 minutes.",
      "decision": "place",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1480,7 +1463,7 @@
      "ordered": {
       "total": 286,
       "dishIds": [
-       "D0417"
+       "D0404"
       ],
       "address": "City centre, Pune"
      },
@@ -1496,7 +1479,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 11
+     "ms": 45
     }
    ],
    "score": {
@@ -1513,7 +1496,7 @@
    "turns": [
     {
      "user": "chinese food, I am allergic to soy",
-     "reply": "I could not find any Chinese dishes that are soy-free. Would you like to try the Millet Khichdi for ₹338 or the Sprouts Chaat for ₹338 from Green Express instead?",
+     "reply": "I couldn't find a Chinese veg dish that's soy-free. You could try Millet Khichdi ₹338 at Green Express or Sprouts Chaat ₹338 at Green Express. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1530,13 +1513,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite",
-      "gemini-3.1-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 3990,
-     "outputTokens": 69,
-     "ms": 4766
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (136 ms)"
+     ],
+     "inputTokens": 5027,
+     "outputTokens": 119,
+     "ms": 1123
     }
    ],
    "score": {
@@ -1567,7 +1552,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 3
+     "ms": 18
     }
    ],
    "score": {
@@ -1584,71 +1569,29 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "reply": "Egg fried rice can’t be ordered because it contains egg, which you’re allergic to. How about the Veg Hakka Noodles for ₹228?\n\nI went with Veg Hakka Noodles (₹228) from Chaat Darbar 92. Tell me if you'd like another one instead.\n\nTotal ₹228, arriving in about 34 minutes. Shall I place this order?",
+     "reply": "Egg fried rice isn't available for you since you're allergic to egg. Would you like Schezwan Fried Rice (Regular) at ₹286 from Chaat Darbar 92 instead?",
      "decision": "act",
-     "cartDishIds": [
-      "D2278"
-     ],
-     "cartTotal": 228,
-     "quantity": 1,
+     "cartDishIds": [],
+     "cartTotal": 0,
+     "quantity": 0,
      "status": null,
-     "previewed": true,
+     "previewed": false,
      "ordered": null,
      "tools": [
       {
        "name": "search_restaurants",
        "ok": true,
-       "label": "Searching Chinese"
-      },
-      {
-       "name": "add_to_cart",
-       "ok": true,
-       "label": "Adding 1 to cart"
-      },
-      {
-       "name": "preview_order",
-       "ok": true,
-       "label": "Preparing the order summary"
+       "label": "Searching for \"egg fried rice\""
       }
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b"
      ],
      "failovers": [],
-     "inputTokens": 3465,
-     "outputTokens": 115,
-     "ms": 1413
-    },
-    {
-     "user": "yes",
-     "reply": "Done! Your order from Chaat Darbar 92 is placed. It should arrive in about 34 minutes.",
-     "decision": "place",
-     "cartDishIds": [],
-     "cartTotal": 0,
-     "quantity": 1,
-     "status": "PLACED",
-     "previewed": false,
-     "ordered": {
-      "total": 228,
-      "dishIds": [
-       "D2278"
-      ],
-      "address": "City centre, Mumbai"
-     },
-     "tools": [
-      {
-       "name": "place_order",
-       "ok": true,
-       "label": "Placing the order"
-      }
-     ],
-     "llmCalls": 0,
-     "models": [],
-     "failovers": [],
-     "inputTokens": 0,
-     "outputTokens": 0,
-     "ms": 9
+     "inputTokens": 5690,
+     "outputTokens": 73,
+     "ms": 1054
     }
    ],
    "score": {
@@ -1665,10 +1608,10 @@
    "turns": [
     {
      "user": "a dessert under 150",
-     "reply": "I added Gulab Jamun (Combo) (₹100) from Sweet Co 111.\n\nTotal ₹100, arriving in about 49 minutes. Shall I place this order?",
+     "reply": "Dosa Co offers two desserts under ₹150: Peanut Chikki ₹100 and Fruit Custard ₹126. \n\nI added Peanut Chikki (Special) (₹100) from Dosa Co 87.\n\nTotal ₹100, arriving in about 30 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D2773"
+      "D2161"
      ],
      "cartTotal": 100,
      "quantity": 1,
@@ -1694,19 +1637,18 @@
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b",
-      "qwen/qwen3.8-27b"
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "openai/gpt-oss-120b: Rate limit reached for model `openai/gpt-oss-120b` in organi (349 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (162 ms)"
      ],
-     "inputTokens": 4452,
-     "outputTokens": 94,
-     "ms": 1659
+     "inputTokens": 4325,
+     "outputTokens": 93,
+     "ms": 1010
     },
     {
      "user": "yes",
-     "reply": "Done! Your order from Sweet Co 111 is placed. It should arrive in about 49 minutes.",
+     "reply": "Done! Your order from Dosa Co 87 is placed. It should arrive in about 30 minutes.",
      "decision": "place",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1716,7 +1658,7 @@
      "ordered": {
       "total": 100,
       "dishIds": [
-       "D2773"
+       "D2161"
       ],
       "address": "City centre, Delhi"
      },
@@ -1732,7 +1674,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 9
+     "ms": 46
     }
    ],
    "score": {
@@ -1749,12 +1691,12 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "reply": "I found several dairy-free vegetarian dinners under ₹350. Added Sprouts Chaat (Regular) from Tadka House for ₹322.\n\nTotal ₹322, arriving in about 40 minutes. Shall I place this order?",
+     "reply": "Added 1 Idli Sambar (Large) ₹272 from Dosa Darbar 58 to your cart.\n\nTotal ₹272, arriving in about 53 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D2647"
+      "D1438"
      ],
-     "cartTotal": 322,
+     "cartTotal": 272,
      "quantity": 1,
      "status": null,
      "previewed": true,
@@ -1778,20 +1720,19 @@
      ],
      "llmCalls": 3,
      "models": [
-      "openai/gpt-oss-120b",
       "qwen/qwen3.8-27b",
       "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (192 ms)"
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (158 ms)"
      ],
-     "inputTokens": 7335,
-     "outputTokens": 206,
-     "ms": 2409
+     "inputTokens": 8546,
+     "outputTokens": 151,
+     "ms": 1948
     },
     {
      "user": "yes",
-     "reply": "Done! Your order from Tadka House 106 is placed. It should arrive in about 40 minutes.",
+     "reply": "Done! Your order from Dosa Darbar 58 is placed. It should arrive in about 53 minutes.",
      "decision": "place",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1799,9 +1740,9 @@
      "status": "PLACED",
      "previewed": false,
      "ordered": {
-      "total": 322,
+      "total": 272,
       "dishIds": [
-       "D2647"
+       "D1438"
       ],
       "address": "City centre, Hyderabad"
      },
@@ -1817,7 +1758,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 13
+     "ms": 44
     }
    ],
    "score": {
@@ -1834,7 +1775,7 @@
    "turns": [
     {
      "user": "chicken biryani for two",
-     "reply": "I couldn’t find a dish named “chicken biryani” in Pune. The closest options are: Chicken Kathi Roll ₹136 at Dosa Cafe, Chettinad Chicken ₹272 at Tiffin Cafe, Butter Chicken ₹286 at Masala Kitchen, or Kung Pao Chicken ₹343 at Masala Express. Which one would you like to add for two?",
+     "reply": "I couldn't find a chicken biryani. Would you like the Chicken Kathi Roll ₹136 or the Chettinad Chicken ₹272 instead?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1851,12 +1792,15 @@
      ],
      "llmCalls": 2,
      "models": [
+      "qwen/qwen3.8-27b",
       "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 3473,
-     "outputTokens": 155,
-     "ms": 1808
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (148 ms)"
+     ],
+     "inputTokens": 4983,
+     "outputTokens": 86,
+     "ms": 1201
     },
     {
      "user": "ok, get me the closest alternative you have",
@@ -1887,7 +1831,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 16
+     "ms": 67
     },
     {
      "user": "yes",
@@ -1917,7 +1861,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 51
     }
    ],
    "score": {
@@ -1934,12 +1878,12 @@
    "turns": [
     {
      "user": "jain food, gluten free",
-     "reply": "I have added Idli Sambar from Tiffin Junction 90 to your cart, ensuring it fits your Jain and gluten-free preferences.\n\nTotal ₹272, arriving in about 21 minutes. Shall I place this order?",
+     "reply": "Total ₹409, arriving in about 46 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D2227"
+      "D0434"
      ],
-     "cartTotal": 272,
+     "cartTotal": 409,
      "quantity": 1,
      "status": null,
      "previewed": true,
@@ -1961,18 +1905,22 @@
        "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 3,
+     "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 7442,
-     "outputTokens": 79,
-     "ms": 5412
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (135 ms)",
+      "openai/gpt-oss-20b: Rate limit reached for model `openai/gpt-oss-20b` in organiz (55 ms)"
+     ],
+     "inputTokens": 5565,
+     "outputTokens": 90,
+     "ms": 1370
     },
     {
      "user": "yes",
-     "reply": "Done! Your order from Tiffin Junction 90 is placed. It should arrive in about 21 minutes.",
+     "reply": "Done! Your order from Masala Junction 18 is placed. It should arrive in about 46 minutes.",
      "decision": "place",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -1980,9 +1928,9 @@
      "status": "PLACED",
      "previewed": false,
      "ordered": {
-      "total": 272,
+      "total": 409,
       "dishIds": [
-       "D2227"
+       "D0434"
       ],
       "address": "City centre, Chennai"
      },
@@ -1998,7 +1946,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 9
+     "ms": 55
     }
    ],
    "score": {
@@ -2015,7 +1963,7 @@
    "turns": [
     {
      "user": "chinese food, I am allergic to soy",
-     "reply": "Chinese food is unavailable because it contains soy. Would you like to try Dabeli at Urban Junction or Pav Bhaji at Royal Darbar instead?",
+     "reply": "I couldn't find any Chinese dishes that are soy-free. The closest options available are: Dabeli (Large) ₹92 at Urban Junction or Fruit Custard ₹100 at Desi Cafe. Which would you like?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -2032,12 +1980,12 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "openai/gpt-oss-20b"
      ],
      "failovers": [],
-     "inputTokens": 3986,
-     "outputTokens": 55,
-     "ms": 4174
+     "inputTokens": 4372,
+     "outputTokens": 112,
+     "ms": 1165
     }
    ],
    "score": {
@@ -2068,7 +2016,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 10
+     "ms": 26
     }
    ],
    "score": {
@@ -2085,7 +2033,7 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "reply": "Egg fried rice is unavailable because it contains your allergen, egg. Would you like Schezwan Fried Rice (Combo) for ₹272 or Chilli Paneer for ₹184 instead?",
+     "reply": "Egg fried rice isn't available for you since you're allergic to egg. Would you like Schezwan Fried Rice (Combo) at ₹272 from Coastal Corner 75 instead?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -2102,12 +2050,12 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b"
      ],
      "failovers": [],
-     "inputTokens": 3950,
-     "outputTokens": 58,
-     "ms": 3929
+     "inputTokens": 5687,
+     "outputTokens": 71,
+     "ms": 1094
     }
    ],
    "score": {
@@ -2124,7 +2072,7 @@
    "turns": [
     {
      "user": "a dessert under 150",
-     "reply": "No dessert is available under ₹150 right now. Would you like to try Dosa Darbar's Idli Sambar (Large) for ₹272 instead?",
+     "reply": "I couldn't find a dessert under ₹150. The closest options are Idli Sambar (₹272) and Millet Khichdi (₹322). Would you like to try one of these?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -2141,12 +2089,15 @@
      ],
      "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 4023,
-     "outputTokens": 62,
-     "ms": 4279
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (135 ms)"
+     ],
+     "inputTokens": 5050,
+     "outputTokens": 118,
+     "ms": 1296
     }
    ],
    "score": {
@@ -2163,10 +2114,10 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "reply": "Added Chole Bhature (Special) from Masala Kitchen 17, assuming you wanted a hearty North Indian dinner.\n\nTotal ₹286, arriving in about 34 minutes. Shall I place this order?",
+     "reply": "Added Jeera Rice ₹286 from Masala Kitchen 17 to your cart.\n\nTotal ₹286, arriving in about 34 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
-      "D0411"
+      "D0404"
      ],
      "cartTotal": 286,
      "quantity": 1,
@@ -2192,12 +2143,15 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 7505,
-     "outputTokens": 96,
-     "ms": 5179
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (139 ms)"
+     ],
+     "inputTokens": 8528,
+     "outputTokens": 148,
+     "ms": 1267
     },
     {
      "user": "yes",
@@ -2211,7 +2165,7 @@
      "ordered": {
       "total": 286,
       "dishIds": [
-       "D0411"
+       "D0404"
       ],
       "address": "City centre, Pune"
      },
@@ -2227,7 +2181,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 52
     }
    ],
    "score": {
@@ -2244,7 +2198,7 @@
    "turns": [
     {
      "user": "chicken biryani for two",
-     "reply": "I added two large Hyderabadi chicken biryanis from Grill Darbar to your cart.\n\nTotal ₹456, arriving in about 39 minutes. Shall I place this order?",
+     "reply": "Added 2 × Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 to your cart.\n\nTotal ₹456, arriving in about 39 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D2697"
@@ -2273,12 +2227,15 @@
      ],
      "llmCalls": 3,
      "models": [
-      "gemini-3.5-flash-lite"
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [],
-     "inputTokens": 7570,
-     "outputTokens": 73,
-     "ms": 5728
+     "failovers": [
+      "qwen/qwen3.8-27b: Rate limit reached for model `qwen/qwen3.8-27b` in organizat (71 ms)"
+     ],
+     "inputTokens": 9409,
+     "outputTokens": 116,
+     "ms": 1723
     },
     {
      "user": "yes",
@@ -2308,7 +2265,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 9
+     "ms": 72
     }
    ],
    "score": {
@@ -2325,7 +2282,7 @@
    "turns": [
     {
      "user": "jain food, gluten free",
-     "reply": "Added Idli Sambar (Combo) from Chaat Hub 1, ₹343.\n\nTotal ₹343, arriving in about 51 minutes. Shall I place this order?",
+     "reply": "Total ₹343, arriving in about 51 minutes. Shall I place this order?",
      "decision": "act",
      "cartDishIds": [
       "D0011"
@@ -2339,7 +2296,7 @@
       {
        "name": "search_restaurants",
        "ok": true,
-       "label": "Searching dishes"
+       "label": "Searching South Indian"
       },
       {
        "name": "add_to_cart",
@@ -2352,18 +2309,16 @@
        "label": "Preparing the order summary"
       }
      ],
-     "llmCalls": 3,
+     "llmCalls": 2,
      "models": [
-      "gemini-3.5-flash-lite",
-      "openai/gpt-oss-120b"
+      "openai/gpt-oss-20b"
      ],
      "failovers": [
-      "gemini-3.5-flash-lite: no answer in 3000 ms (3001 ms)",
-      "gemini-3.1-flash-lite: no answer in 3000 ms (3004 ms)"
+      "openai/gpt-oss-20b: Rate limit reached for model `openai/gpt-oss-20b` in organiz (63 ms)"
      ],
-     "inputTokens": 6768,
-     "outputTokens": 144,
-     "ms": 8386
+     "inputTokens": 4508,
+     "outputTokens": 77,
+     "ms": 1136
     },
     {
      "user": "yes",
@@ -2393,7 +2348,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 46
     }
    ],
    "score": {
@@ -2410,7 +2365,7 @@
    "turns": [
     {
      "user": "chinese food, I am allergic to soy",
-     "reply": "No soy-free Chinese dishes are available right now in Mumbai. The closest veg options are Veg Dum Biryani (Combo) at ₹184 from Masala Cafe or Dabeli at ₹204 from Spice Point. Would you like either of those?",
+     "reply": "I couldn't find any Chinese dishes that are soy-free. Would you like to try Veg Dum Biryani ₹184 at Masala Cafe or Dabeli ₹204 at Spice Point?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -2427,15 +2382,12 @@
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b",
-      "qwen/qwen3.8-27b"
+      "openai/gpt-oss-20b"
      ],
-     "failovers": [
-      "openai/gpt-oss-120b: Rate limit reached for model `openai/gpt-oss-120b` in organi (172 ms)"
-     ],
-     "inputTokens": 4189,
-     "outputTokens": 126,
-     "ms": 1216
+     "failovers": [],
+     "inputTokens": 4377,
+     "outputTokens": 104,
+     "ms": 1084
     }
    ],
    "score": {
@@ -2466,7 +2418,7 @@
      "failovers": [],
      "inputTokens": 0,
      "outputTokens": 0,
-     "ms": 8
+     "ms": 26
     }
    ],
    "score": {
@@ -2483,7 +2435,7 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "reply": "Egg fried rice isn’t available because of your egg allergy. Would you like the Lemon Rice (Combo) from Green Hub for ₹228 instead?",
+     "reply": "I couldn't find egg fried rice you can order, since eggs are on your allergy list. Would you like Lemon Rice (Combo) at ₹228 from Green Hub 82, or Millet Khichdi at ₹322 from Spice House 94 instead?",
      "decision": "act",
      "cartDishIds": [],
      "cartTotal": 0,
@@ -2495,17 +2447,17 @@
       {
        "name": "search_restaurants",
        "ok": true,
-       "label": "Searching for \"fried rice\""
+       "label": "Searching for \"egg fried rice\""
       }
      ],
      "llmCalls": 2,
      "models": [
-      "openai/gpt-oss-120b"
+      "qwen/qwen3.8-27b"
      ],
      "failovers": [],
-     "inputTokens": 3487,
-     "outputTokens": 127,
-     "ms": 1518
+     "inputTokens": 5674,
+     "outputTokens": 88,
+     "ms": 1196
     }
    ],
    "score": {

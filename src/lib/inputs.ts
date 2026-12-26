@@ -4,8 +4,8 @@ import { DIETS } from "../domain/constraints";
 const flag = z.enum(["true", "false"]).transform((v) => v === "true");
 const number = z.coerce.number();
 
-/** Query string of GET /api/restaurants. */
-export const searchQuery = z.object({
+/** Query string of GET /api/restaurants. A misspelled filter is an error, because ignoring it would show dishes over the limit. */
+export const searchQuery = z.strictObject({
   query: z.string().max(200).optional(), cuisine: z.string().max(40).optional(), diet: z.enum(DIETS).optional(),
   vegOnly: flag.optional(), includeClosed: flag.optional(),
   excludeAllergens: z.string().transform((v) => v.split(",")).optional(),

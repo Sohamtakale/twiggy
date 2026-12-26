@@ -32,6 +32,9 @@ export const claimIn = (sentence: string): keyof typeof CLAIMS | null =>
 const REFUSES = /\b(?:not|never|cannot|can't|couldn't|won't|don't|doesn't|isn't|aren't|unable|unsafe|unavailable|unfortunately|sorry|avoid|allerg\w*|instead of|nahi|nahin|maaf)\b/i;
 export const refusals = (text: string): string[] => text.split(/(?<=[.!?।])\s+|\n+/).filter((s) => REFUSES.test(s));
 
+/** Some models write curly apostrophes and special spaces. Our rules and dish names use plain ones, so "can\u2019t" would not read as a refusal. */
+const plain = (text: string) => text.replace(/[\u2018\u2019]/g, "'").replace(/[\u00a0\u2009\u202f]/g, " ").replace(/[\u2010\u2011]/g, "-");
+
 export class SentenceGate {
   private buffer = "";
   dropped: string[] = [];
@@ -39,7 +42,7 @@ export class SentenceGate {
 
   /** Takes streamed text and returns the part that may be shown now. */
   push(delta: string): string {
-    this.buffer += delta;
+    this.buffer += plain(delta);
     let out = "";
     for (let m = SENTENCE_END.exec(this.buffer); m; m = SENTENCE_END.exec(this.buffer)) {
       const end = m.index + m[0].length;
