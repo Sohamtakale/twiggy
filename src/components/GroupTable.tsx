@@ -13,10 +13,10 @@ import { Menus, type MenuView } from "./Menus";
 import { Trace } from "./Trace";
 
 type Message = { id: string; role: "user" | "assistant"; text: string; events: GenieEvent[] };
-type Props = { view: View & { me: NonNullable<View["me"]> }; path: string; onView: (v: View) => void; onReload: () => Promise<unknown> };
+type Props = { view: View & { me: NonNullable<View["me"]> }; path: string; onView: (v: View) => void; onReload: () => Promise<unknown>; /** Someone else wants to use this tab. */ onLeave: () => void };
 
 /** A friend's seat at a group order: their own Genie, the menus, and the cart everyone shares. */
-export function GroupTable({ view, path, onView, onReload }: Props) {
+export function GroupTable({ view, path, onView, onReload, onLeave }: Props) {
   const { me } = view;
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -70,7 +70,7 @@ export function GroupTable({ view, path, onView, onReload }: Props) {
       <header className="bar">
         <span className="brand">Twiggy</span>
         <p className="rules">{me.name}, in {whose} group order{rules && `. ${rules}`}</p>
-        <nav><button className="button quiet small" onClick={openMenus}>Menus</button></nav>
+        <nav><button className="link" disabled={busy || saving} onClick={onLeave}>Not {me.name}?</button><button className="button quiet small" onClick={openMenus}>Menus</button></nav>
       </header>
       <main className="talk">
         <div className="messages" aria-live="polite" aria-busy={busy}>

@@ -119,11 +119,14 @@ test("friends join a group by link, add dishes from any restaurant, and one yes 
   const asha = await join("Asha", "Vegetarian", "Peanut");
   await shot(asha, "7-friend-welcome");
 
-  // Asha asks Genie. No model is needed here: without one Genie offers cards to tap.
+  // Asha asks Genie. With a model it adds the dosa itself. Without one it offers cards to tap.
   await asha.getByLabel("Message Genie").fill("masala dosa");
   await asha.getByRole("button", { name: "Send" }).click();
-  await asha.getByRole("button", { name: /^Add .*Dosa.* from / }).first().click({ timeout: 40_000 });
-  await expect(asha.getByText(/in the group cart\. Your share is ₹/)).toBeVisible({ timeout: 40_000 });
+  const card = asha.getByRole("button", { name: /^Add .*Dosa.* from / }).first();
+  const added = asha.getByText(/in the group cart\. Your share is ₹/);
+  await expect(card.or(added).first()).toBeVisible({ timeout: 40_000 });
+  if (!await added.isVisible()) await card.click();
+  await expect(added).toBeVisible({ timeout: 40_000 });
   await expect(asha.getByRole("button", { name: /Place order|Review order/ })).toHaveCount(0);
   await shot(asha, "7-friend-chat");
   await fits(asha);
@@ -150,6 +153,20 @@ test("friends join a group by link, add dishes from any restaurant, and one yes 
   await shot(ravi, "8-friend-cart");
   await fits(ravi);
 
+  // A third friend opens the link in Ravi's browser. They get their own seat, and Ravi's tab stays his.
+  const third = await ravi.context().newPage();
+  await third.goto(link);
+  await expect(third.getByRole("button", { name: "Continue as Ravi" })).toBeVisible();
+  await shot(third, "8-same-browser");
+  await third.getByLabel("Your name").fill("Meera");
+  await third.getByRole("button", { name: "Join the order" }).click();
+  await expect(third.getByRole("heading", { name: "Hi Meera, what would you like?" })).toBeVisible();
+  await ravi.reload();
+  await expect(ravi.getByRole("heading", { name: "Hi Ravi, what would you like?" })).toBeVisible();
+  await fits(third);
+  await third.getByRole("button", { name: "Not Meera?" }).click();
+  await expect(third.getByRole("button", { name: "Continue as Meera" })).toBeVisible();
+
   // The host sees both without a reload, and is the only one who can order.
   const people = page.locator(".people > li");
   await expect(people.filter({ hasText: "Asha" })).toContainText("1 ×", { timeout: 15_000 });
@@ -168,6 +185,12 @@ test("friends join a group by link, add dishes from any restaurant, and one yes 
   await expect(asha.getByText("Who ordered what")).toBeVisible();
   await expect(asha.locator(".ticket")).toHaveCount(2);
   await shot(asha, "9-friend-ordered");
+
+  // Someone who opens the link too late is told what to do.
+  const late = await (await browser.newContext({ viewport: page.viewportSize() })).newPage();
+  await late.goto(link);
+  await expect(late.getByText(/can't take any more dishes\. Ask your friend to start a new group/)).toBeVisible();
+  await shot(late, "9-late");
 });
 
 test("a returning guest orders again, and a changed cart takes the old bill away", async ({ page }) => {

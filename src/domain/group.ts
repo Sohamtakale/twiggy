@@ -122,7 +122,7 @@ async function findMember(db: Db, groupId: string, secret: string | null) {
 const joinFirst = () => new DomainError("UNAUTHENTICATED", "Join the group first.", "Enter your name and what you can eat.");
 
 /** What a friend sees. Never includes the host's address, budget, diet or allergies. */
-export async function viewGroup(db: Db, groupId: string, secret: string | null, now = new Date()) {
+export async function viewGroup(db: Db, groupId: string, secret: string | null, known: string[] = [], now = new Date()) {
   const { group: g, host } = await findGroup(db, groupId);
   const open = isOpen(g, now);
   const [me, loaded] = await Promise.all([findMember(db, groupId, secret), loadCart(db, g.hostUserId)]);
@@ -132,6 +132,8 @@ export async function viewGroup(db: Db, groupId: string, secret: string | null, 
   const waiting = me || !open ? [] : await db.select({ id: groupMember.id, name: groupMember.name }).from(groupMember)
     .where(and(eq(groupMember.groupId, groupId), like(groupMember.secretHash, "unclaimed:%"))).orderBy(asc(groupMember.name));
   const mine = shares?.friends.find((m) => m.id === me?.id);
+  const here = me || known.length === 0 ? [] : await db.select({ id: groupMember.id, name: groupMember.name }).from(groupMember)
+    .where(and(eq(groupMember.groupId, groupId), inArray(groupMember.secretHash, known.map(hash)))).orderBy(asc(groupMember.name));
   const hostName = host === "Guest" ? "Your friend" : host;
   return {
     status: g.orderId ? "ordered" as const : open ? "open" as const : "closed" as const,
@@ -141,12 +143,14 @@ export async function viewGroup(db: Db, groupId: string, secret: string | null, 
     orders: orders.map((o) => ({ restaurant: o.restaurant, status: o.status })),
     /** People the host named who have not opened the link yet. Names only: what they eat is not shown to others. */
     waiting,
+    /** Friends who already joined from this browser, to continue as. */
+    here,
     /** Everyone's dishes, for people who have joined. The host comes first. */
     people: shares ? [
       { key: "host", name: hostName, role: "host" as const, joined: true, items: shares.host.items, share: shares.host.share },
       ...shares.friends.map((m) => ({ key: m.id, name: m.name, role: m.id === me!.id ? "you" as const : "friend" as const, joined: m.joined, items: m.items, share: m.share })),
     ] : [],
-    me: me && { name: me.name, diet: me.diet, allergens: me.allergens, items: mine?.items ?? [], share: mine?.share ?? 0 },
+    me: me && { id: me.id, name: me.name, diet: me.diet, allergens: me.allergens, items: mine?.items ?? [], share: mine?.share ?? 0 },
   };
 }
 

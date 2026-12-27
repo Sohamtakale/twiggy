@@ -93,6 +93,18 @@ describe("group orders", () => {
     expect(await hostGroup(db, host)).toMatchObject({ members: [{ items: [] }], hostItems: [{ dishId: meat.id }] });
   });
 
+  it("lets several friends share one browser, and names only those who joined from it", async () => {
+    const { id } = await start();
+    const [a, b] = [await joinGroup(db, id, friend()), await joinGroup(db, id, friend({ name: "Ravi" }))];
+    await joinGroup(db, id, friend({ name: "Elsewhere" }));
+    const elsewhere = await joinGroup(db, (await start()).id, friend({ name: "Other group" }));
+    const opened = await viewGroup(db, id, null, [a, b, elsewhere]); // a new tab: nobody yet
+    expect(opened.me).toBeNull();
+    expect(opened.people).toEqual([]);
+    expect(opened.here.map((h) => h.name)).toEqual(["Asha", "Ravi"]);
+    expect((await viewGroup(db, id, a, [a, b])).me!.name).toBe("Asha");
+  });
+
   it("keeps a seat for each friend the host names", async () => {
     const host = await testUser(db);
     const nutty = await find(arrayContains(dish.allergens, ["peanut"]));

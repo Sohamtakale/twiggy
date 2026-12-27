@@ -64,8 +64,9 @@ export function userRoute<P = Record<string, never>>(handler: Handler<P>, option
   };
 }
 
-const GROUP_COOKIE = "twiggy_group";
-type GroupHandler<P> = (args: { db: Db; groupId: string; secret: string | null; ip: string; request: Request; params: P; setSecret: (s: string) => void }) => Promise<unknown>;
+/** One cookie for each friend who joined from this browser, named after their seat. Friends can share a phone. */
+const GROUP_COOKIE = "twiggy_group_";
+type GroupHandler<P> = (args: { db: Db; groupId: string; secret: string | null; /** Everyone who joined from this browser. */ known: string[]; ip: string; request: Request; params: P; setSecret: (seat: string, secret: string) => void }) => Promise<unknown>;
 
 /** Wraps a route used by friends in a group order, who have no account. */
 export function groupRoute<P extends { id: string } = { id: string }>(handler: GroupHandler<P>) {
@@ -73,14 +74,16 @@ export function groupRoute<P extends { id: string } = { id: string }>(handler: G
     try {
       const params = await context.params;
       const { id } = params;
-      const secret = new RegExp(`(?:^|;\\s*)${GROUP_COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
+      const seats = new Map([...(request.headers.get("cookie") ?? "").matchAll(new RegExp(`(?:^|;\\s*)${GROUP_COOKIE}([\\w-]+)=([\\w-]+)`, "g"))].map((m) => [m[1]!, m[2]!]));
+      // The tab says which of them is using it. The secret itself stays in the cookie, out of reach of scripts.
+      const secret = seats.get(request.headers.get("x-group-seat") ?? "") ?? null;
       const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-      let issued = "";
-      const result = await handler({ db: await getDb(), groupId: id, secret, ip, request, params, setSecret: (s) => { issued = s; } });
+      let issued: { seat: string; secret: string } | undefined;
+      const result = await handler({ db: await getDb(), groupId: id, secret, known: [...seats.values()], ip, request, params, setSecret: (seat, s) => { issued = { seat, secret: s }; } });
       if (result instanceof Response) return result;
       const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-      // The path keeps each group's cookie apart.
-      return Response.json(result, issued ? { headers: { "Set-Cookie": `${GROUP_COOKIE}=${issued}; Path=/api/group/${encodeURIComponent(id)}; Max-Age=86400; HttpOnly; SameSite=Lax${secure}` } } : undefined);
+      // The path keeps each group's cookies apart.
+      return Response.json(result, issued ? { headers: { "Set-Cookie": `${GROUP_COOKIE}${issued.seat}=${issued.secret}; Path=/api/group/${encodeURIComponent(id)}; Max-Age=86400; HttpOnly; SameSite=Lax${secure}` } } : undefined);
     } catch (error) {
       return errorResponse(error);
     }

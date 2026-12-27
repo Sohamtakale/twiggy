@@ -106,7 +106,8 @@ for what.
 - The host's address, budget, diet and allergies are never shown to friends.
 - Any addition changes the cart hash, so a summary the host is looking at stops being valid and must be shown again.
 - Additions and checkout take the same cart lock. A late addition is refused, never silently dropped from a placed order.
-- Friends hold a random secret in a cookie that works for one group. They cannot place orders. Links stop working after 3 hours or once ordered.
+- Friends hold a random secret in a cookie that works for one group. Each friend has a cookie of their own and each tab says who is using it, so several
+  friends can join from one phone or browser. They cannot place orders. Links stop working after 3 hours or once ordered.
 - A group cart can mix restaurants. The host sees one bill, and the ₹2,000 rule applies to the whole of it. One confirmation then creates one order per
   restaurant in a single transaction, so either all are placed or none. Each order still has its own unique confirmation row: the others get copies of the id
   (`~2`, `~3`) that are stored as already used, so they can never place anything.

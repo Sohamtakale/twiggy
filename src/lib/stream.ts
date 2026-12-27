@@ -1,9 +1,9 @@
 "use client";
-import { leaveIfSignedOut } from "./client";
+import { leaveIfSignedOut, seatHeader } from "./client";
 
 /** Sends one message to Genie and hands over each event of the reply as it arrives. */
 export async function streamTurn(path: string, body: unknown, onEvent: (e: any) => void): Promise<void> {
-  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...seatHeader(path) }, body: JSON.stringify(body) });
   if (!res.ok || !res.body) {
     const refusal = (await res.json().catch(() => null))?.error;
     leaveIfSignedOut(res.status, refusal?.code, path);

@@ -10,9 +10,17 @@ export function leaveIfSignedOut(status: number, code: unknown, path: string) {
   if (status === 401 && code === "UNAUTHENTICATED" && !path.startsWith("/api/group/")) location.assign("/login?ended=1");
 }
 
+const seatKey = (path: string) => `seat:${/^\/api\/group\/([^/?]+)/.exec(path)?.[1]}`;
+/** Which friend is using this tab, in a group order. Two friends can share a browser, each in their own tab. */
+export const sitAs = (path: string, seat: string | null) => (seat ? sessionStorage.setItem(seatKey(path), seat) : sessionStorage.removeItem(seatKey(path)));
+export function seatHeader(path: string): Record<string, string> {
+  const seat = path.startsWith("/api/group/") && sessionStorage.getItem(seatKey(path));
+  return seat ? { "x-group-seat": seat } : {};
+}
+
 /** Calls our API and throws the server's own message when it refuses. */
 export async function api<T = any>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const res = await fetch(path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+  const res = await fetch(path, { method, headers: { ...seatHeader(path), ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     leaveIfSignedOut(res.status, data?.error?.code, path);
