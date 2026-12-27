@@ -2,6 +2,7 @@ import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
 import type { Db } from "../db/client";
 import { verifyToken } from "../domain/tokens";
 import { bearerToken } from "../lib/http";
+import { createGroupServer, type Guest } from "./group-server";
 import { createTwiggyServer } from "./server";
 
 const CORS = {
@@ -20,6 +21,11 @@ function withCors(response: Response): Response {
 /** Serves one MCP request as a user who has already been authenticated. */
 export function serveMcp(db: Db, userId: string, request: Request, authInfo?: AuthInfo): Promise<Response> {
   return createMcpHandler(() => createTwiggyServer(db, userId)).fetch(request, { authInfo });
+}
+
+/** Serves a friend's Genie in a group order. Reached only from inside this app, never from /mcp. */
+export function serveGroupMcp(db: Db, guest: Guest, request: Request): Promise<Response> {
+  return createMcpHandler(() => createGroupServer(db, guest)).fetch(request);
 }
 
 /** Authenticates the bearer token, then serves the request as that user. */

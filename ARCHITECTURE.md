@@ -10,6 +10,9 @@ flowchart LR
   C --> H[Genie harness]
   H -- "messages, tool results" --> L[Free models, with failover]
   H -- MCP client --> M
+  F[Friend by link] -- group cookie --> H
+  H -- "friend: 5 tools, no ordering" --> G[Group MCP server]
+  G --> D
   M --> D[Domain layer: every rule]
   R --> D
   D --> P[(Postgres)]
@@ -98,12 +101,26 @@ cart. A late yes shows the summary again.
 A friend's dish goes straight into the host's cart, so there is one cart, one total and one checkout path. `group_item` only records who asked
 for what.
 
-- A dish must pass the friend's rules and the host's. The host's address, budget, diet and allergies are never shown to friends.
+- **Each dish must suit the person it is for.** A friend's dish is checked against the friend's diet and allergies, and the host's own dishes against the host's.
+  The preview and the order check every portion again this way (`assertAllOrderable`). The host's cart and bill name any dish that breaks the host's own rules.
+- The host's address, budget, diet and allergies are never shown to friends.
 - Any addition changes the cart hash, so a summary the host is looking at stops being valid and must be shown again.
 - Additions and checkout take the same cart lock. A late addition is refused, never silently dropped from a placed order.
 - Friends hold a random secret in a cookie that works for one group. They cannot place orders. Links stop working after 3 hours or once ordered.
+- A group cart can mix restaurants. The host sees one bill, and the ₹2,000 rule applies to the whole of it. One confirmation then creates one order per
+  restaurant in a single transaction, so either all are placed or none. Each order still has its own unique confirmation row: the others get copies of the id
+  (`~2`, `~3`) that are stored as already used, so they can never place anything.
+- The host can name friends in advance. A named friend picks their name when they open the link. What the host wrote about them and their own answer both
+  apply, so joining cannot remove an allergy. Before joining, the link shows names only.
+- When the host closes the link, the dishes become the host's own, so the ones that break the host's rules are taken out.
+- Shares are worked out from the cart each time, giving every portion to one person, so they always add up to the bill.
 
-Being strict for both people means a vegetarian host's friends can only add vegetarian dishes. We chose the safe reading for a shared meal.
+**A friend's Genie** is the same harness with a smaller MCP server, `src/mcp/group-server.ts`. Its five tools reach only that friend's own dishes. It has no
+`preview_order`, `place_order` or `cancel_order`, so there is nothing for a clever message to trigger. An allergy mentioned in chat is saved for that friend, so the menus apply it too. Each friend's chat is private,
+also from the host. Everyone's screen asks for changes every few seconds, which is simpler than an open connection for each person and costs little.
+
+Earlier, a dish had to suit both the friend and the host, and the first dish fixed the restaurant for everyone. That meant a vegetarian host's friends could only
+order vegetarian food from one place, which is not how a group orders. The cost of the change is one delivery per restaurant, and the bill says so.
 
 ## Party plans
 
@@ -156,7 +173,7 @@ The tests also remove defences one at a time and check that the page reports "Go
 - **`is_open` decides whether a restaurant can take orders.** Listed hours are shown but not enforced, so tests give the same result at
   any time of day.
 - **Prices are all-inclusive,** so "under ₹300" has one meaning.
-- **One restaurant per cart.** Switching needs an explicit replace.
+- **One restaurant per cart**, except in a group order. Switching needs an explicit replace.
 - **Search loads one city's dishes and filters in code.** With 3,000 dishes this is simple and fast enough. A larger catalogue
   would need database search.
 

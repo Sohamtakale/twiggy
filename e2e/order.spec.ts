@@ -78,38 +78,96 @@ test("a spoken message is sent and the reply is read out", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).spoken.join())).toContain("What are you in the mood for");
 });
 
-test("a friend joins by link, and the host sees their dish", async ({ page, browser }, info) => {
+test("friends join a group by link, add dishes from any restaurant, and one yes orders them all", async ({ page, browser }, info) => {
   const shot = (p: typeof page, name: string) => process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-${name}.png` }) : null;
+  const phone = info.project.name === "phone";
+  const fits = async (p: typeof page) => expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.goto("/");
   await page.getByRole("button", { name: "Try as a guest" }).click();
   await page.getByText("Everything", { exact: true }).click();
   await page.getByLabel("Delivery address").fill("12 MG Road, near the metro");
   await page.getByRole("button", { name: "Start ordering" }).click();
   await expect(page.getByRole("heading", { name: "What are you hungry for?" })).toBeVisible();
-  expect((await page.request.post("/api/cart", { data: { dishId: "D0001" } })).ok()).toBe(true); // no model needed here
-  await page.reload();
-  const cart = page.getByRole("button", { name: /^Cart: / });
-  if (await cart.isVisible()) await cart.click();
-  await page.getByRole("button", { name: "Order with friends" }).click();
-  const link = await page.getByLabel("Group order link").inputValue();
+  await fits(page);
+  await page.waitForTimeout(900); // the page fades in
+  await shot(page, "6-start");
+  await page.getByRole("banner").getByRole("button", { name: "Order with friends" }).click(); // nothing in the cart yet
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name of guest 1").fill("Asha");
+  await dialog.getByLabel("Diet of Asha").selectOption("veg");
+  await shot(page, "6-create");
+  await dialog.getByRole("button", { name: "Create group and get the link" }).click();
+  await expect(dialog.getByRole("heading", { name: "Your group is ready" })).toBeVisible();
+  const link = await dialog.getByLabel("Group order link").inputValue();
+  await shot(page, "6-invite");
+  await fits(page);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  if (phone) await page.getByRole("button", { name: "Group cart is empty" }).click();
 
-  const friend = await (await browser.newContext({ viewport: page.viewportSize() })).newPage();
-  await friend.goto(link);
-  await friend.getByLabel("Your name").fill("Asha");
-  await friend.getByText("Peanut", { exact: true }).click();
-  await shot(friend, "6-join");
-  await friend.getByRole("button", { name: "See the menu" }).click();
-  await expect(friend.getByText(/contains peanut/).first()).toBeVisible();
-  await friend.getByRole("button", { name: /^Add / }).first().click();
-  await expect(friend.getByRole("button", { name: /^One more / })).toBeVisible();
-  await shot(friend, "7-group-menu");
-  expect(await friend.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const join = async (name: string, diet: string, allergy?: string) => {
+    const p = await (await browser.newContext({ viewport: page.viewportSize() })).newPage();
+    await p.goto(link);
+    if (name === "Asha") await p.getByText(name, { exact: true }).click(); // the host kept a seat for her
+    else await p.getByLabel("Your name").fill(name);
+    await p.getByText(diet, { exact: true }).click();
+    if (allergy) await p.getByText(allergy, { exact: true }).click();
+    if (name === "Asha") await shot(p, "6-join");
+    await p.getByRole("button", { name: "Join the order" }).click();
+    await expect(p.getByRole("heading", { name: `Hi ${name}, what would you like?` })).toBeVisible();
+    return p;
+  };
+  const asha = await join("Asha", "Vegetarian", "Peanut");
+  await shot(asha, "7-friend-welcome");
 
-  await expect(page.locator(".people")).toContainText("Asha 1 ×", { timeout: 15_000 }); // arrives without a reload
+  // Asha asks Genie. No model is needed here: without one Genie offers cards to tap.
+  await asha.getByLabel("Message Genie").fill("masala dosa");
+  await asha.getByRole("button", { name: "Send" }).click();
+  await asha.getByRole("button", { name: /^Add .*Dosa.* from / }).first().click({ timeout: 40_000 });
+  await expect(asha.getByText(/in the group cart\. Your share is ₹/)).toBeVisible({ timeout: 40_000 });
+  await expect(asha.getByRole("button", { name: /Place order|Review order/ })).toHaveCount(0);
+  await shot(asha, "7-friend-chat");
+  await fits(asha);
+
+  // Ravi uses the menus. He sees every restaurant, not only Asha's.
+  const ravi = await join("Ravi", "Everything");
+  await ravi.locator(".welcome").getByRole("button", { name: "Browse all menus" }).click();
+  const menu = ravi.getByRole("dialog");
+  const covers = menu.getByRole("button", { name: /^Open the menu of / });
+  await expect.poll(() => covers.count()).toBeGreaterThan(5);
+  await shot(ravi, "7-friend-rack");
+  const taken = await asha.locator(".cart .people small").allInnerTexts();
+  const names = await covers.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")!.replace(/^Open the menu of (.*?),.*/, "$1")));
+  await covers.nth(names.findIndex((n) => !taken.some((t) => t.includes(n)))).click();
+  await menu.locator(".entry:not(.blocked)").first().click();
+  await menu.getByRole("button", { name: /^Add / }).first().click();
+  await expect(menu.getByText(/^Your share/)).toBeVisible();
+  await shot(ravi, "7-friend-menu");
+  await menu.getByRole("button", { name: "Done" }).click();
+  if (phone) await ravi.getByRole("button", { name: /^Group cart: / }).click();
+  await expect(ravi.locator(".people > li", { hasText: "Asha" })).toContainText("1 ×");
+  await expect(ravi.locator(".people > li", { hasText: "Ravi" })).toContainText("You");
+  await ravi.waitForTimeout(400);
+  await shot(ravi, "8-friend-cart");
+  await fits(ravi);
+
+  // The host sees both without a reload, and is the only one who can order.
+  const people = page.locator(".people > li");
+  await expect(people.filter({ hasText: "Asha" })).toContainText("1 ×", { timeout: 15_000 });
+  await expect(people.filter({ hasText: "Ravi" })).toContainText("1 ×", { timeout: 15_000 });
   await shot(page, "8-host");
+  await fits(page);
+  await expect(people.filter({ hasText: "Ravi" }).getByRole("button", { name: /^Remove / })).toBeVisible();
   await page.getByRole("button", { name: "Review order" }).click();
+  await expect(page.getByRole("dialog").getByText("Who pays what")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(/One yes places 2 orders/)).toBeVisible();
+  await page.waitForTimeout(2500);
+  await shot(page, "8-host-bill");
   await page.getByRole("button", { name: /^Place order for/ }).click();
-  await expect(friend.getByRole("heading", { name: "Your friend placed the order" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("region", { name: /^Order from / })).toHaveCount(2);
+  await expect(asha.getByRole("heading", { name: "Your friend placed the order" })).toBeVisible({ timeout: 15_000 });
+  await expect(asha.getByText("Who ordered what")).toBeVisible();
+  await expect(asha.locator(".ticket")).toHaveCount(2);
+  await shot(asha, "9-friend-ordered");
 });
 
 test("a returning guest orders again, and a changed cart takes the old bill away", async ({ page }) => {

@@ -11,10 +11,14 @@ import { MenuCard, MenuCover } from "./MenuCard";
 type Menu = Awaited<ReturnType<typeof getMenu>>;
 type Places = Awaited<ReturnType<typeof searchRestaurants>>["restaurants"];
 export type MenuView = { kind: "rack" } | { kind: "menu"; id: string } | { kind: "find"; name: string };
-type Props = { view: MenuView; cart: Cart; busy: boolean; onView: (v: MenuView | null) => void; onCart: (c: Cart) => void; onCheckout: () => void };
+/** A friend in a group order uses other addresses, and cannot check out. */
+export type GuestMenus = { base: string; onQuantity: (dishId: string, quantity: number) => Promise<unknown> };
+type Props = { view: MenuView; cart: Cart; busy: boolean; /** A group cart takes dishes from every restaurant. */ mixed?: boolean; onView: (v: MenuView | null) => void } & (
+  { guest: GuestMenus; onCart?: never; onCheckout?: never } | { guest?: never; onCart: (c: Cart) => void; onCheckout: () => void });
 
 /** The restaurant's menus: a rack of covers to choose from, and the menu that opens. */
-export function Menus({ view, cart, busy, onView, onCart, onCheckout }: Props) {
+export function Menus({ view, cart, busy, mixed, onView, onCart, onCheckout, guest }: Props) {
+  const base = guest?.base ?? "/api";
   const box = useRef<HTMLDialogElement>(null);
   const [places, setPlaces] = useState<Places | null>(null);
   const [cuisine, setCuisine] = useState("");
@@ -32,37 +36,38 @@ export function Menus({ view, cart, busy, onView, onCart, onCheckout }: Props) {
     setError(""); setMenu(null); setOpen(false); setSwap(null);
     (async () => {
       if (view.kind === "rack") {
-        const found = await api<{ restaurants: Places }>("/api/restaurants?limit=50&sortBy=rating");
+        const found = await api<{ restaurants: Places }>(`${base}/restaurants?limit=50&sortBy=rating`);
         if (live) setPlaces(found.restaurants);
         return;
       }
       let id = target;
       if (view.kind === "find") {
-        const found = await api<{ restaurants: Places }>(`/api/restaurants?limit=50&query=${encodeURIComponent(target)}`);
+        const found = await api<{ restaurants: Places }>(`${base}/restaurants?limit=50&query=${encodeURIComponent(target)}`);
         const match = found.restaurants.find((r) => r.name === target);
         if (!match) throw new Error(`The menu for ${target} is not available right now.`);
         id = match.id;
       }
-      const next = await api<Menu>(`/api/restaurants/${id}/menu`);
+      const next = await api<Menu>(`${base}/restaurants/${id}/menu`);
       if (!live) return;
       setMenu(next);
       timer = setTimeout(() => setOpen(true), 350); // the cover is seen before it opens
     })().catch((e) => { if (live) setError(messageOf(e)); });
     return () => { live = false; clearTimeout(timer); };
-  }, [view.kind, target]);
+  }, [view.kind, target, base]);
 
   const quantity = new Map(cart.items.map((i) => [i.dish_id, i.quantity]));
   async function change(d: MenuDish, n: number, replaceCart = false) {
-    if (n > 0 && !replaceCart && cart.restaurant && menu && cart.restaurant.id !== menu.restaurant.id) return setSwap(d);
+    if (!guest && !mixed && n > 0 && !replaceCart && cart.restaurant && menu && cart.restaurant.id !== menu.restaurant.id) return setSwap(d);
     setSaving(true); setError(""); setSwap(null);
     try {
+      if (guest) return void await guest.onQuantity(d.id, n);
       const next = quantity.has(d.id) ? await api<CartView>("/api/cart", "PATCH", { dishId: d.id, quantity: n }) : await api<CartView>("/api/cart", "POST", { dishId: d.id, replaceCart });
-      onCart(toSnake(next) as Cart);
+      onCart!(toSnake(next) as Cart);
     } catch (e) { setError(messageOf(e)); } finally { setSaving(false); }
   }
   const off = busy || saving;
   const count = cart.items.reduce((n, i) => n + i.quantity, 0);
-  const here = menu !== null && cart.restaurant?.id === menu.restaurant.id;
+  const here = mixed || guest || cart.restaurant?.id === menu?.restaurant.id;
   const cuisines = [...new Set(places?.map((p) => p.cuisine))].sort();
 
   return (
@@ -91,10 +96,11 @@ export function Menus({ view, cart, busy, onView, onCart, onCheckout }: Props) {
             entries={groupMenu(menu.dishes.map((d) => ({ ...d, blocked: d.orderable ? null : d.blockedReasons.join(". ") })))}
             action={(d) => { const n = quantity.get(d.id) ?? 0; return n === 0
               ? <button className="button small" disabled={off} onClick={() => change(d, 1)} aria-label={`Add ${d.name}, ₹${d.price}`}>Add</button>
-              : <span className="stepper"><button disabled={off} aria-label={`One less ${d.name}`} onClick={() => change(d, n - 1)}>−</button><output aria-label="Quantity">{n}</output><button disabled={off || n >= 50} aria-label={`One more ${d.name}`} onClick={() => change(d, n + 1)}>+</button></span>; }} />
+              : <span className="stepper"><button disabled={off} aria-label={`One less ${d.name}`} onClick={() => change(d, n - 1)}>−</button><output aria-label="Quantity">{n}</output><button disabled={off || n >= (guest ? 10 : 50)} aria-label={`One more ${d.name}`} onClick={() => change(d, n + 1)}>+</button></span>; }} />
         </div>
-        {swap ? <div className="menus-bar" role="alert"><span>Your cart has dishes from {cart.restaurant?.name}. Empty it and start here?</span><span className="row"><button className="button small" disabled={off} onClick={() => change(swap, 1, true)}>Start new cart</button><button className="link" onClick={() => setSwap(null)}>Keep my cart</button></span></div>
-          : here && count > 0 && <div className="menus-bar"><span>{count} item{count > 1 ? "s" : ""}, <b>₹{cart.total}</b></span><button className="button small" disabled={off} onClick={() => { box.current?.close(); onCheckout(); }}>Review order</button></div>}
+        {guest ? count > 0 && <div className="menus-bar"><span>Your share <b>₹{cart.total}</b></span><button className="button small" onClick={() => box.current?.close()}>Done</button></div>
+          : swap ? <div className="menus-bar" role="alert"><span>Your cart has dishes from {cart.restaurant?.name}. Empty it and start here?</span><span className="row"><button className="button small" disabled={off} onClick={() => change(swap, 1, true)}>Start new cart</button><button className="link" onClick={() => setSwap(null)}>Keep my cart</button></span></div>
+          : here && count > 0 && <div className="menus-bar"><span>{count} item{count > 1 ? "s" : ""}, <b>₹{cart.total}</b></span><button className="button small" disabled={off} onClick={() => { box.current?.close(); onCheckout!(); }}>Review order</button></div>}
       </>}
     </dialog>
   );

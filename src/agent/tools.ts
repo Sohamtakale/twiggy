@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { createMCPClient } from "@ai-sdk/mcp";
 import type { Db } from "../db/client";
 import { DIETS, type Diet } from "../domain/constraints";
-import { serveMcp } from "../mcp/handler";
+import type { Guest } from "../mcp/group-server";
+import { serveGroupMcp, serveMcp } from "../mcp/handler";
 import type { GenieEvent, Limits } from "./types";
 
 export type ToolError = { code: string; message: string; next_step?: string; confirmation_id?: string; total?: number; max_total?: number };
@@ -61,10 +62,11 @@ function summarise(tool: string, d: any): string {
   return "done";
 }
 
-export async function connectTools(db: Db, userId: string, emit: (e: GenieEvent) => void) {
+/** With `guest`, the tools are those of a friend in a group order, who can choose dishes but not order. */
+export async function connectTools(db: Db, userId: string, emit: (e: GenieEvent) => void, guest?: Guest) {
   // The MCP protocol runs in full, but inside this process: same tools, same schemas, no network hop.
   const client = await createMCPClient({
-    transport: { type: "http", url: "http://genie.internal/mcp", fetch: (url, init) => serveMcp(db, userId, new Request(url, init)) },
+    transport: { type: "http", url: "http://genie.internal/mcp", fetch: (url, init) => (guest ? serveGroupMcp(db, guest, new Request(url, init)) : serveMcp(db, userId, new Request(url, init))) },
   });
 
   async function call<T = any>(name: string, args: Args = {}, options: { quiet?: boolean } = {}): Promise<ToolOutcome<T>> {

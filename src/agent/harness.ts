@@ -1,16 +1,20 @@
 /** Runs one chat turn: decide, act through MCP tools, preview, and wait for the user. */
 import { isStepCount, jsonSchema, streamText, tool, type ToolSet } from "ai";
 import type { Db } from "../db/client";
+import { unverifiableAllergens } from "../domain/constraints";
+import { isHosting, requireMember } from "../domain/group";
 import { getPreferences, type Preferences } from "../domain/profile";
 import { baseName } from "../domain/search";
+import { listOf } from "../lib/cart";
+import type { Guest } from "../mcp/group-server";
 import { basicReply } from "./basic";
 import { claimIn, isGrounded, refusals, SentenceGate } from "./grounding";
 import { AllModelsUnavailable, defaultChain, FailoverModel, type Candidate, type UsageRecord } from "./models";
 import { phrases } from "./phrases";
 import { decide } from "./policy";
-import { compactCart, compactSearch, contextBlock, SYSTEM_PROMPT } from "./prompt";
+import { compactCart, compactSearch, contextBlock, GUEST_PROMPT, HOST_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { connectTools, withLimits, type ToolOutcome, type Tools } from "./tools";
-import type { Cart, DishCard, GenieEvent, OrderInfo, PartyInfo, Preview, SearchResult, ThreadState, TurnInput } from "./types";
+import type { Cart, DishCard, GenieEvent, OrderInfo, PartyInfo, PlacedInfo, Preview, SearchResult, ThreadState, TurnInput } from "./types";
 import { findLanguage, isBrowsing, isOnlyLooking, isPureYes, normalize, understand } from "./understand";
 
 /** The only tools a model may call. Previewing and placing orders are done by this file alone. */
@@ -24,7 +28,11 @@ export type Turn = {
   chain?: Candidate[]; signal?: AbortSignal;
   /** Describes the time and weather in a city, for suggestions. */
   moment?: (city: string) => Promise<string>;
+  /** Set when a friend in a group order is talking. `userId` is then the host, for logs only. */
+  guest?: Guest;
 };
+/** The tools for this turn, and whose cart they change. */
+type Session = Tools & { guest: boolean; /** A group order is open: the cart may mix restaurants and is never emptied to make room. */ grouped: boolean };
 export type TurnResult = { state: ThreadState; usage: UsageRecord[] };
 
 const toCard = (d: SearchResult["alternatives"][number] | SearchResult["restaurants"][number]["dishes"][number], restaurant: string): DishCard =>
@@ -48,11 +56,13 @@ export async function runTurn(t: Turn): Promise<TurnResult> {
   const emit = (e: GenieEvent) => { if (e.type === "text") said += e.delta; t.emit(e); };
   const say = (text: string) => emit({ type: "text", delta: `${said ? "\n\n" : ""}${text}` });
 
-  const tools = await connectTools(t.db, t.userId, emit);
+  const tools: Session = {
+    ...await connectTools(t.db, t.userId, emit, t.guest), guest: t.guest !== undefined, grouped: t.guest !== undefined || await isHosting(t.db, t.userId),
+  };
   let decision = "act";
   try {
     const [prefs, cartNow] = await Promise.all([
-      getPreferences(t.db, t.userId),
+      t.guest ? guestPreferences(t.db, t.guest) : getPreferences(t.db, t.userId),
       tools.call<Cart>("view_cart", {}, { quiet: true }),
     ]);
     if (!cartNow.ok) throw new Error(cartNow.error.message);
@@ -68,7 +78,13 @@ export async function runTurn(t: Turn): Promise<TurnResult> {
   return { state, usage };
 }
 
-async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Preferences, cart: Cart, say: (s: string) => void, usage: UsageRecord[]): Promise<string> {
+/** A friend has no account: only what they said when they joined, and the city the host orders in. */
+async function guestPreferences(db: Db, guest: Guest): Promise<Preferences> {
+  const { me, host } = await requireMember(db, guest.groupId, guest.secret);
+  return { diet: me.diet, allergens: me.allergens, unverifiableAllergens: unverifiableAllergens(me.allergens), city: host.city, deliveryAddress: "", budget: null, usuals: [] };
+}
+
+async function handle(turn: Turn, state: ThreadState, tools: Session, prefs: Preferences, cart: Cart, say: (s: string) => void, usage: UsageRecord[]): Promise<string> {
   // A yes to "shall I raise the limit?" means the edit that was offered.
   const offer = state.offer;
   state.offer = undefined;
@@ -86,7 +102,7 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
   if (input.kind === "checkout") return preview(state, tools, emit, say, cart);
   if (input.kind === "add") {
     // One tap on a card. Replacing another restaurant's cart needs an explicit request.
-    const r = await tools.call<Cart>("add_to_cart", withLimits("add_to_cart", { dish_id: input.dishId, quantity: 1, replace_cart: cart.items.length <= 1 }, state.limits));
+    const r = await tools.call<Cart>("add_to_cart", withLimits("add_to_cart", { dish_id: input.dishId, quantity: 1, replace_cart: cart.items.length <= 1 && !tools.grouped }, state.limits));
     if (!r.ok) { say(r.error.message); return "add"; }
     await preview(state, tools, emit, say, r.data);
     return "add";
@@ -108,8 +124,12 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
   let cartProblem: string | null = null;
   if (cart.items.length > 0 && JSON.stringify(state.limits) !== limitsBefore) {
     state.pending = null;
-    const check = await tools.call<Preview>("preview_order", withLimits("preview_order", {}, state.limits), { quiet: true });
-    if (!check.ok) cartProblem = check.error.message;
+    // A friend cannot preview, so their dishes are checked one by one, by asking for the quantity they already have.
+    const checks = tools.guest ? cart.items.map((i) => ["update_cart_item", { dish_id: i.dish_id, quantity: i.quantity }] as const) : [["preview_order", {}] as const];
+    for (const [name, args] of checks) {
+      const check = await tools.call(name, withLimits(name, args, state.limits), { quiet: true });
+      if (!check.ok) { cartProblem = check.error.message; break; }
+    }
   }
 
   const d = decide(input.text, {
@@ -128,18 +148,19 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
       say(p.discarded);
       return d.kind;
     case "track": {
-      const r = await tools.call<OrderInfo>("track_order", { order_id: d.orderId });
-      if (r.ok) { emit({ type: "order", order: r.data }); say(p.status(r.data.restaurant, r.data.status.replaceAll("_", " ").toLowerCase())); } else say(r.error.message);
+      for (const id of [d.orderId, ...(state.alsoActive ?? [])]) {
+        const r = await tools.call<OrderInfo>("track_order", { order_id: id });
+        if (r.ok) { emit({ type: "order", order: r.data }); say(p.status(r.data.restaurant, r.data.status.replaceAll("_", " ").toLowerCase())); } else say(r.error.message);
+      }
       return d.kind;
     }
     case "cancel": {
-      const r = await tools.call<OrderInfo>("cancel_order", { order_id: d.orderId });
-      if (r.ok) { state.activeOrderId = null; emit({ type: "order", order: r.data }); say(p.cancelled(r.data.restaurant)); } else say(r.error.message);
+      for (const r of await cancelAll(state, tools, emit)) say(r.ok ? p.cancelled(r.data.restaurant) : r.error.message);
       return d.kind;
     }
     case "add_offered": {
       const dish = state.shown.find((c) => c.id === d.dishId)!;
-      const r = await tools.call<Cart>("add_to_cart", withLimits("add_to_cart", { dish_id: d.dishId, quantity: facts.quantity ?? offered!.quantity, replace_cart: cart.items.length <= 1 }, state.limits));
+      const r = await tools.call<Cart>("add_to_cart", withLimits("add_to_cart", { dish_id: d.dishId, quantity: facts.quantity ?? offered!.quantity, replace_cart: cart.items.length <= 1 && !tools.grouped }, state.limits));
       if (!r.ok) { say(r.error.message); return d.kind; }
       say(p.picked(dish.name, dish.price, dish.restaurant));
       await preview(state, tools, emit, say, r.data);
@@ -170,7 +191,7 @@ async function handle(turn: Turn, state: ThreadState, tools: Tools, prefs: Prefe
 
 const cartKey = (c: Cart) => JSON.stringify(c.items.map((i) => [i.dish_id, i.quantity]));
 
-async function act(t: Turn, text: string, state: ThreadState, tools: Tools, prefs: Preferences, before: Cart, cartProblem: string | null, say: (s: string) => void, usage: UsageRecord[]): Promise<string> {
+async function act(t: Turn, text: string, state: ThreadState, tools: Session, prefs: Preferences, before: Cart, cartProblem: string | null, say: (s: string) => void, usage: UsageRecord[]): Promise<string> {
   let cart = before;
   let found: DishCard[] = [];
   let nothingMatched = false;
@@ -200,10 +221,16 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
     if (clean) { said += clean; t.emit({ type: "text", delta: clean }); }
   };
   const looking = isOnlyLooking(text);
-  const mayReplace = () => cart.items.length <= 1 || /\b(replace|new order|start over|instead|clear|naya)\b/.test(normalize(text));
+  const mayReplace = () => !tools.grouped && (cart.items.length <= 1 || /\b(replace|new order|start over|instead|clear|naya)\b/.test(normalize(text)));
 
   const execute = async (name: string, raw: Record<string, unknown>): Promise<string> => {
-    const args = withLimits(name, name === "cancel_order" ? { order_id: state.activeOrderId } : raw, state.limits); // models mistype long ids
+    if (name === "cancel_order") { // models mistype long ids, so theirs is not used
+      const refusal = (await cancelAll(state, tools, t.emit)).find((r) => !r.ok);
+      if (refusal && !refusal.ok) { missed = true; return `Refused (${refusal.error.code}): ${refusal.error.message}`; }
+      cancelled = true;
+      return "Cancelled.";
+    }
+    const args = withLimits(name, raw, state.limits);
     if (name === "add_to_cart" && args.replace_cart && !mayReplace()) delete args.replace_cart;
     if (looking && name === "add_to_cart") return "Not added. The user only asked to see dishes. Name two or three good ones and let them choose.";
     const r: ToolOutcome = await tools.call(name, args);
@@ -238,11 +265,6 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
         const blocked = [...new Set(r.data.dishes.flatMap((d: any) => d.blocked_reasons))].slice(0, 6);
         return `${r.data.restaurant.name}: ${okay.map((d: any) => `${d.id} ${d.name} ₹${d.price} spice ${d.spice_level} ${d.rating}★`).join("; ") || "nothing this user can order"}.${blocked.length ? ` Not allowed: ${blocked.join("; ")}.` : ""}`;
       }
-      case "cancel_order":
-        state.activeOrderId = null;
-        cancelled = true;
-        t.emit({ type: "order", order: r.data });
-        return "Cancelled.";
       default: return JSON.stringify(r.data);
     }
   };
@@ -258,7 +280,7 @@ async function act(t: Turn, text: string, state: ThreadState, tools: Tools, pref
   try {
     const result = streamText({
       model: new FailoverModel(chain, (u) => usage.push(u)),
-      instructions: `${SYSTEM_PROMPT}\n\n${contextBlock(prefs, before, state, text, moment)}${cartProblem ? `\nThe cart no longer fits what the user just said: ${cartProblem} Fix the cart now: remove that dish (quantity 0) or replace it with a suitable one.` : ""}`,
+      instructions: `${SYSTEM_PROMPT}${tools.guest ? GUEST_PROMPT : tools.grouped ? HOST_PROMPT : ""}\n\n${contextBlock(prefs, before, state, text, moment)}${cartProblem ? `\nThe cart no longer fits what the user just said: ${cartProblem} Fix the cart now: remove that dish (quantity 0) or replace it with a suitable one.` : ""}`,
       messages: [...t.history.slice(-6).map((m) => ({ role: m.role, content: m.text })), { role: "user" as const, content: text }],
       tools: toolSet, stopWhen: isStepCount(MAX_STEPS), maxRetries: 0, temperature: 0.2, maxOutputTokens: 800, abortSignal: t.signal,
       onError: () => {}, // handled below, from the stream
@@ -338,10 +360,11 @@ export function varied<D extends { name: string }>(dishes: D[]): D[] {
 }
 
 /** Shows the summary and asks. The only place a confirmation id is created. */
-async function preview(state: ThreadState, tools: Tools, emit: Turn["emit"], say: (s: string) => void, cart: Cart): Promise<string> {
+async function preview(state: ThreadState, tools: Session, emit: Turn["emit"], say: (s: string) => void, cart: Cart): Promise<string> {
   const words = phrases[state.lang];
   state.pending = null;
   if (cart.items.length === 0) { say(words.emptyCart); return "preview"; }
+  if (tools.guest) { emit({ type: "cart", cart }); say(words.inGroup(cart.total)); return "group"; } // the host has the only checkout
   const r = await tools.call<Preview>("preview_order", withLimits("preview_order", {}, state.limits));
   if (!r.ok) { say(r.error.message); emit({ type: "cart", cart }); return "preview"; }
   const p = r.data;
@@ -353,18 +376,35 @@ async function preview(state: ThreadState, tools: Tools, emit: Turn["emit"], say
   return "preview";
 }
 
+/** Cancels the current order, with the others placed by the same yes. One that is refused stays current. */
+async function cancelAll(state: ThreadState, tools: Session, emit: Turn["emit"]): Promise<ToolOutcome<OrderInfo>[]> {
+  const ids = [state.activeOrderId, ...(state.alsoActive ?? [])].filter((id): id is string => id !== null);
+  const results: ToolOutcome<OrderInfo>[] = [];
+  const left: string[] = [];
+  for (const id of ids) {
+    const r = await tools.call<OrderInfo>("cancel_order", { order_id: id });
+    if (r.ok) emit({ type: "order", order: r.data }); else left.push(id);
+    results.push(r);
+  }
+  Object.assign(state, { activeOrderId: left[0] ?? null, alsoActive: left.slice(1) });
+  return results;
+}
+
 /** Reached only from a Confirm button or a plain yes to a summary shown in an earlier turn. */
-async function place(state: ThreadState, tools: Tools, emit: Turn["emit"], say: (s: string) => void): Promise<string> {
+async function place(state: ThreadState, tools: Session, emit: Turn["emit"], say: (s: string) => void): Promise<string> {
   const words = phrases[state.lang];
   const pending = state.pending!;
   state.pending = null;
-  const r = await tools.call<OrderInfo>("place_order", { confirmation_id: pending.confirmationId });
+  const r = await tools.call<PlacedInfo>("place_order", { confirmation_id: pending.confirmationId });
   if (r.ok) {
+    const { also_placed: others = [], ...first } = r.data;
+    const orders = [first, ...others];
     // Budget and time were for this order. Allergies are not.
-    Object.assign(state, { limits: { allergens: state.limits.allergens }, shown: [], activeOrderId: r.data.order_id });
-    emit({ type: "order", order: r.data });
-    emit({ type: "cart", cart: { restaurant: null, items: [], total: 0, eta_minutes: null, budget: null, over_budget: false, warnings: [] } });
-    say(words.placed(r.data.restaurant, r.data.eta_minutes));
+    Object.assign(state, { limits: { allergens: state.limits.allergens }, shown: [], activeOrderId: first.order_id, alsoActive: others.map((o) => o.order_id) });
+    for (const order of orders) emit({ type: "order", order });
+    emit({ type: "cart", cart: { restaurant: null, restaurants: [], items: [], total: 0, eta_minutes: null, budget: null, over_budget: false, warnings: [] } });
+    if (others.length === 0) say(words.placed(first.restaurant, first.eta_minutes));
+    else say(words.placedAll(listOf(orders.map((o) => o.restaurant), words.and), Math.max(...orders.map((o) => o.eta_minutes))));
     return "place";
   }
   const cart = await tools.call<Cart>("view_cart", {}, { quiet: true });

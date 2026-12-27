@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { cart, cartItem, groupCart, order, orderConfirmation, orderEvent, orderItem, restaurant } from "../db/schema";
+import { groupCart, order, orderConfirmation, orderEvent, orderItem, restaurant } from "../db/schema";
 import {
-  addToCart, assertOrderable, assertWithinLimit, cartHash, loadCart, lockCart, toCartView, type CartView, type LoadedCart, type RequestLimits,
+  addToCart, assertAllOrderable, assertWithinLimit, byRestaurant, cartHash, emptyCart, loadCart, lockCart, toCartView, type CartView, type LoadedCart, type RequestLimits,
 } from "./cart";
 import { tighten, type Constraints } from "./constraints";
 import { DomainError } from "./errors";
@@ -25,12 +25,14 @@ export type OrderView = {
   items: { dishId: string; name: string; quantity: number; unitPrice: number }[];
   timeline: { status: OrderStatus; at: Date }[];
 };
+/** A group order from several restaurants becomes one order for each. The first is the main one. */
+export type Placed = OrderView & { alsoPlaced?: OrderView[] };
 
 function assertCartOrderable(loaded: LoadedCart, p: Profile, c: Constraints) {
   if (loaded.rows.length === 0) {
     throw new DomainError("CART_EMPTY", "The cart is empty.", "Add a dish with add_to_cart first.");
   }
-  for (const r of loaded.rows) assertOrderable(r.dish, r.restaurant, p, c);
+  assertAllOrderable(loaded, p, c);
 }
 
 async function issueConfirmation(tx: Db, userId: string, hash: string, total: number, stage: number, now: Date) {
@@ -59,8 +61,9 @@ export async function previewOrder(db: Db, userId: string, limits: RequestLimits
 /**
  * The only way an order is created. The confirmation must exist, belong to this
  * user, be unexpired and unused, and match the cart exactly as it was previewed.
+ * One yes covers the whole cart: all of its orders are created together, or none.
  */
-export async function placeOrder(db: Db, userId: string, confirmationId: string, now = new Date()): Promise<OrderView> {
+export async function placeOrder(db: Db, userId: string, confirmationId: string, now = new Date()): Promise<Placed> {
   const result = await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
     const p = await requireProfile(tx, userId);
@@ -91,20 +94,26 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string,
       return { secondStep: await issueConfirmation(tx, userId, conf.cartHash, loaded.total, 2, now) };
     }
 
-    const orderId = newId("ord");
-    const view = toCartView(loaded, p);
-    await tx.insert(order).values({
-      id: orderId, userId, restaurantId: loaded.rows[0]!.restaurant.id, confirmationId: conf.id,
-      total: loaded.total, etaMinutes: view.etaMinutes!, addressLine: p.addressLine, placedAt: now,
-    });
-    await tx.insert(orderItem).values(loaded.rows.map((r) => ({
-      orderId, dishId: r.dish.id, name: r.dish.name, unitPrice: r.dish.price, quantity: r.item.quantity,
-    })));
-    await tx.insert(orderEvent).values({ orderId, status: "PLACED", at: now });
-    await tx.delete(cartItem).where(eq(cartItem.userId, userId));
-    await tx.update(cart).set({ restaurantId: null, updatedAt: now }).where(eq(cart.userId, userId));
-    await tx.update(groupCart).set({ closedAt: now, orderId }).where(and(eq(groupCart.hostUserId, userId), isNull(groupCart.closedAt)));
-    return { orderId };
+    const orderIds: string[] = [];
+    for (const [i, part] of byRestaurant(loaded, p).entries()) {
+      const orderId = newId("ord");
+      // An order needs a confirmation of its own, so the others get numbered copies that are already used up.
+      const confirmationId = i === 0 ? conf.id : `${conf.id}~${i + 1}`;
+      if (i > 0) await tx.insert(orderConfirmation).values({ ...conf, id: confirmationId, total: part.total, consumedAt: now });
+      await tx.insert(order).values({
+        id: orderId, userId, restaurantId: part.place.id, confirmationId,
+        total: part.total, etaMinutes: part.etaMinutes, addressLine: p.addressLine, placedAt: now,
+      });
+      await tx.insert(orderItem).values(part.rows.map((r) => ({
+        orderId, dishId: r.dish.id, name: r.dish.name, unitPrice: r.dish.price, quantity: r.item.quantity,
+      })));
+      await tx.insert(orderEvent).values({ orderId, status: "PLACED", at: now });
+      orderIds.push(orderId);
+    }
+    // Closed first, so who chose what is kept for the friends' page.
+    await tx.update(groupCart).set({ closedAt: now, orderId: orderIds[0]! }).where(and(eq(groupCart.hostUserId, userId), isNull(groupCart.closedAt)));
+    await emptyCart(tx, userId);
+    return { orderIds };
   });
 
   if (result.secondStep) {
@@ -113,7 +122,18 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string,
       "Ask the user again, stating the total. Only after a new yes, call place_order with the new confirmation_id.",
       { confirmationId: result.secondStep.id, total: result.secondStep.total, expiresAt: result.secondStep.expiresAt.toISOString() });
   }
-  return trackOrder(db, userId, result.orderId, now);
+  const [first, ...others] = await Promise.all(result.orderIds.map((id) => trackOrder(db, userId, id, now)));
+  return others.length > 0 ? { ...first!, alsoPlaced: others } : first!;
+}
+
+/** An order and the others placed with the same yes, in the order they were made. */
+export async function trackTogether(db: Db, userId: string, orderId: string, now = new Date()): Promise<OrderView[]> {
+  const [main] = await db.select({ confirmationId: order.confirmationId }).from(order).where(and(eq(order.id, orderId), eq(order.userId, userId)));
+  const base = main?.confirmationId.split("~")[0] ?? "";
+  const rows = await db.select({ id: order.id }).from(order)
+    .where(and(eq(order.userId, userId), sql`split_part(${order.confirmationId}, '~', 1) = ${base}`))
+    .orderBy(asc(order.restaurantId));
+  return Promise.all(rows.map((r) => trackOrder(db, userId, r.id, now)));
 }
 
 /** Advances the simulator to `now` under a row lock and returns the status. */
@@ -177,8 +197,7 @@ export async function reorder(db: Db, userId: string, orderId: string, replaceCa
     await lockCart(tx, userId);
     if ((await loadCart(tx, userId)).rows.length > 0) {
       if (!replaceCart) throw new DomainError("CART_RESTAURANT_CONFLICT", "The cart already has dishes in it.", "Ask the user whether to replace the cart, then retry with replaceCart true.");
-      await tx.delete(cartItem).where(eq(cartItem.userId, userId));
-      await tx.update(cart).set({ restaurantId: null }).where(eq(cart.userId, userId));
+      await emptyCart(tx, userId);
     }
     const skipped: string[] = [];
     let result: CartView | null = null;

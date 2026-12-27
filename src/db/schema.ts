@@ -89,6 +89,7 @@ export const dish = pgTable(
 
 export const cart = pgTable("cart", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  /** No longer read: the cart's dishes say which restaurants it holds. */
   restaurantId: text("restaurant_id").references(() => restaurant.id),
   updatedAt: ts("updated_at").defaultNow().notNull(),
 });

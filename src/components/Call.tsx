@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { byPlace, listOf } from "@/lib/cart";
 import type { DishCard, Preview } from "@/agent/types";
 import { hush, listen, speak } from "@/lib/voice";
 import { LampArt } from "./Lamp";
@@ -95,7 +96,7 @@ export function Call({ onSay, onEnd }: { onSay: (text: string) => Promise<Turn |
         <p className="call-heard">{heard || "\u00a0"}</p>
         <p className="call-said" aria-live="polite">{phase === "thinking" ? "…" : said}</p>
         {problem && <p className="call-problem" role="alert">{problem}</p>}
-        {turn?.preview && !turn.placed && <div className="call-bill"><b>{turn.preview.restaurant?.name}</b>{turn.preview.items.map((i) => <span key={i.dish_id}>{i.quantity} × {i.name}</span>)}<strong>₹{turn.preview.total}</strong><small>Say "yes" to order, or tell Genie what to change.</small></div>}
+        {turn?.preview && !turn.placed && <div className="call-bill"><b>{listOf(byPlace(turn.preview).map((r) => r.name))}</b>{turn.preview.items.map((i) => <span key={i.dish_id}>{i.quantity} × {i.name}</span>)}<strong>₹{turn.preview.total}</strong><small>Say "yes" to order, or tell Genie what to change.</small></div>}
         {turn?.plan && <small>Hang up to see the plan and use it.</small>}
       </div>
       <div className="call-keys">

@@ -82,8 +82,9 @@ export const menuOutput = z.object({
   dishes: z.array(dishOut.extend({ orderable: z.boolean(), blocked_reasons: z.array(z.string()) })),
 });
 export const cartOutput = z.object({
-  restaurant: z.object({ id: z.string(), name: z.string() }).nullable(),
-  items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), unit_price: z.number(), line_total: z.number() })),
+  restaurant: z.object({ id: z.string(), name: z.string() }).nullable().describe("Null when the cart is empty, or when a group order mixes restaurants: see restaurants."),
+  restaurants: z.array(z.object({ id: z.string(), name: z.string(), total: z.number(), eta_minutes: z.number() })),
+  items: z.array(z.object({ dish_id: z.string(), name: z.string(), restaurant_id: z.string(), quantity: z.number(), unit_price: z.number(), line_total: z.number() })),
   total: z.number().describe("Final price in rupees. There are no other fees."),
   eta_minutes: z.number().nullable(), budget: z.number().nullable(), over_budget: z.boolean(), warnings: z.array(z.string()),
 });
@@ -97,6 +98,9 @@ export const orderOutput = z.object({
   delivery_address: z.string(), placed_at: isoDate, arrives_at: isoDate.optional().describe("When the delivery simulator will mark it delivered. It runs faster than eta_minutes."), can_cancel: z.boolean(),
   items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), unit_price: z.number() })),
   timeline: z.array(z.object({ status: statuses, at: isoDate })),
+});
+export const placedOutput = orderOutput.extend({
+  also_placed: z.array(orderOutput).optional().describe("Group orders only: the orders from the other restaurants in the cart, placed with the same confirmation."),
 });
 export const partyPlanOutput = z.object({
   possible: z.boolean(), problem: z.string().nullable().describe("Why there is no plan. Tell the user."),

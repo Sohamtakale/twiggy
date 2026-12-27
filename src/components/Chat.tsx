@@ -1,14 +1,17 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Cart, DishCard, GenieEvent, Preview, ToolEvent, TurnInput } from "@/agent/types";
 import { toSnake } from "@/lib/case";
+import type { CartView } from "@/domain/cart";
 import type { Moment } from "@/domain/moment";
 import type { Snap } from "@/agent/snap";
 import { api, leaveIfSignedOut, messageOf } from "@/lib/client";
 import { shrink } from "@/lib/photo";
-import { examplesFor, nextSteps } from "@/lib/chat-help";
+import { byPlace, listOf } from "@/lib/cart";
+import { chipLabel, examplesFor, nextSteps } from "@/lib/chat-help";
 import { useReady } from "@/lib/ready";
+import { streamTurn } from "@/lib/stream";
 import { canListen, hush, listen, speak, setNaturalVoice } from "@/lib/voice";
 import { Bill, type BillStage } from "./Bill";
 import { Call, type Turn } from "./Call";
@@ -18,10 +21,12 @@ import { GenieMark, Working } from "./GenieMark";
 import { GroupPanel, type Group } from "./GroupPanel";
 import { Lamp } from "./Lamp";
 import { MoodPlates } from "./MoodPlates";
+import { GroupDialog } from "./GroupDialog";
 import { Menus, type MenuView } from "./Menus";
 import { Party, PartyTable, UsePlan } from "./Party";
 import { OrderAgain } from "./OrderAgain";
 import { OrderTracker } from "./OrderTracker";
+import { Trace } from "./Trace";
 
 type Message = { id: string; role: "user" | "assistant"; text: string; events: GenieEvent[] };
 type Props = {
@@ -44,7 +49,7 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
   const [cart, setCart] = useState(initialCart);
   const [group, setGroup] = useState<Group>(null);
   const [partyOpen, setPartyOpen] = useState(false);
-  const [parties, setParties] = useState(0); // tells the group panel to look again
+  const [groupOpen, setGroupOpen] = useState(false);
   const [looking, setLooking] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const [calling, setCalling] = useState(false);
@@ -53,6 +58,7 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const ready = useReady();
+  const off = busy || !ready; // a tap before the script runs would be lost
   const [stopListening, setStopListening] = useState<(() => void) | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [bill, setBill] = useState<{ preview: Preview; stage: BillStage } | null>(null);
@@ -78,7 +84,7 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
     setNote(left.length ? `Left out, because it can't be ordered now: ${left.join(", ")}.` : "");
   }
   function useParty(next: unknown, together: Group) {
-    setPartyOpen(false); setGroup(together); setParties((n) => n + 1);
+    setPartyOpen(false); setGroup(together);
     changeCart(toSnake(next) as Cart);
     void send({ kind: "checkout" }, "Use the party plan");
   }
@@ -125,35 +131,15 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
     const id = crypto.randomUUID();
     setMessages((all) => [...all, { id: `${id}-u`, role: "user", text: shown, events: [] }, { id, role: "assistant", text: "", events: [] }]);
     try {
-      const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId, input }) });
-      if (!res.ok || !res.body) {
-        const refusal = (await res.json().catch(() => null))?.error;
-        leaveIfSignedOut(res.status, refusal?.code, "/api/chat");
-        throw new Error(refusal?.message);
-      }
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += value;
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop()!;
-        for (const part of parts) {
-          if (!part.startsWith("data: ")) continue;
-          const e = JSON.parse(part.slice(6));
-          if (e.type === "thread") setThreadId(e.threadId);
-          else if (e.type === "error") throw new Error(e.message);
-          else { 
-            if (e.type === "text") reply += e.delta;
-            if (e.type === "preview") summary = e.preview;
-            if (e.type === "options") dishes = e.dishes;
-            if (e.type === "party") plan = true;
-            if (e.type === "order") { placed = true; setBill((b) => b && { ...b, stage: "placed" }); }
-            apply(id, e);
-          }
-        }
-      }
+      await streamTurn("/api/chat", { threadId, input }, (e) => {
+        if (e.type === "thread") return setThreadId(e.threadId);
+        if (e.type === "text") reply += e.delta;
+        if (e.type === "preview") summary = e.preview;
+        if (e.type === "options") dishes = e.dishes;
+        if (e.type === "party") plan = true;
+        if (e.type === "order") { placed = true; setBill((b) => b && { ...b, stage: "placed" }); }
+        apply(id, e);
+      });
       if (voice === "aloud") speak(reply);
       else if (summary && !voice) setBill({ preview: summary, stage: "ask" }); // someone speaking answers by voice, so nothing covers the chat
     } catch (e) {
@@ -198,6 +184,16 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
     setError("");
     try { changeCart(toSnake(await api("/api/cart", "PATCH", { dishId, quantity })) as Cart); } catch (e) { setError(messageOf(e)); }
   }
+  async function takeOut(memberId: string, dishId: string) {
+    setError("");
+    try { const r = await api<{ group: Group; cart: CartView }>("/api/group", "PATCH", { memberId, dishId }); setGroup(r.group); changeCart(toSnake(r.cart) as Cart); } catch (e) { setError(messageOf(e)); }
+  }
+  /** Friends change this cart too. If that closes an open bill, say why. */
+  function friendsCart(next: CartView) {
+    const now = toSnake(next) as Cart;
+    if (bill?.stage === "ask" && now.total !== cart.total) setNote("A friend just changed the group cart, so the bill was closed. Review the order again.");
+    changeCart(now);
+  }
   async function startOver() {
     try { setThreadId((await api<{ threadId: string }>("/api/chat", "PUT", {})).threadId); setMessages([]); setPendingId(null); setError(""); } catch (e) { setError(messageOf(e)); }
   }
@@ -210,17 +206,18 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
       <header className="bar">
         <Link className="brand" href="/chat">Twiggy</Link>
         <p className="rules">{DIET[profile.diet]}{profile.allergens.length > 0 && `, no ${profile.allergens.map((a) => a.replace("_", " ")).join(", ")}`} in {profile.city}</p>
-        <nav><button className="button quiet small" onClick={() => setMenus({ kind: "rack" })}>Menus</button><button className="link" onClick={startOver} disabled={busy || messages.length === 0}>New chat</button><Link href="/profile">Profile</Link></nav>
+        <nav className={messages.length ? "" : "fresh"}><button className="button small with-friends" aria-label={group ? "Group link" : "Order with friends"} disabled={!ready} onClick={() => setGroupOpen(true)}>{group ? "Group link" : <><span>Order with </span>friends</>}</button><button className="button quiet small" disabled={!ready} onClick={() => setMenus({ kind: "rack" })}>Menus</button><button className="link new-chat" onClick={startOver} disabled={busy || messages.length === 0}>New chat</button><Link href="/profile">Profile</Link></nav>
       </header>
       <main className="talk">
         <div className="messages" aria-live="polite" aria-busy={busy}>
           {messages.length === 0 && (
             <div className="welcome"><h1>What are you hungry for?</h1><p className="lead">{moment.line}{moment.hasWeather && <small><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></small>}</p>
-              <MoodPlates disabled={busy} onPick={say} />
-              <div className="chips">{moment.suggestions.slice(0, 3).map((s) => <button key={s} className="chip" onClick={() => say(s)}>{s}</button>)}</div>
-              <div className="starts"><button className="party-start" onClick={() => setPartyOpen(true)}><b>Feeding a group?</b><small>One Jain, one allergy, one budget. Genie finds a place for everyone.</small></button>
+              <MoodPlates disabled={off} onPick={say} />
+              <div className="chips">{moment.suggestions.slice(0, 3).map((s) => <button key={s} className="chip" disabled={off} onClick={() => say(s)}>{s}</button>)}</div>
+              <div className="starts"><button className="party-start group-start" disabled={!ready} onClick={() => setGroupOpen(true)}><b>Order with friends</b><small>Create a group and share the link. Everyone adds what they want, from any restaurant, to one cart.</small></button>
+                <button className="party-start" disabled={!ready} onClick={() => setPartyOpen(true)}><b>Let Genie choose for all</b><small>One Jain, one allergy, one budget. Genie finds one place and a dish for each person.</small></button>
                 {ready && canListen() && <button className="party-start call-start" onClick={() => setCalling(true)}><b>Call Genie</b><small>Order by talking, hands free, in English or Hinglish.</small></button>}</div>
-              <Lamp budget={cart.budget} disabled={busy} onAdd={(id, name) => send({ kind: "add", dishId: id }, `Add ${name}`)} /></div>
+              <Lamp budget={cart.budget} disabled={off} onAdd={(id, name) => send({ kind: "add", dishId: id }, `Add ${name}`)} /></div>
           )}
           {messages.map((m) => m.role === "user" ? <p key={m.id} className="bubble user">{m.text}</p> : (
             <Reply key={m.id} rules={rules} message={m} live={busy && m === last} latest={m === last} busy={busy} pendingId={pendingId} billOpen={bill !== null} onBill={(preview) => setBill({ preview, stage: "ask" })} onSay={say} onAgain={refill} onParty={useParty} onMenu={(name) => setMenus({ kind: "find", name })}
@@ -242,17 +239,18 @@ export function Chat({ initial, initialCart, moment, profile, review, skipped, c
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" /></svg></button>}
           <button className="button send" disabled={busy || !draft.trim()}>Send</button>
         </form>
-        <button className="cart-toggle" onClick={() => setCartOpen(!cartOpen)} aria-expanded={cartOpen}>{count ? `Cart: ${count} item${count > 1 ? "s" : ""}, ₹${cart.total}` : "Cart is empty"}</button>
+        <button className="cart-toggle" onClick={() => setCartOpen(!cartOpen)} aria-expanded={cartOpen}>{count ? `${group ? "Group cart" : "Cart"}: ${count} item${count > 1 ? "s" : ""}, ₹${cart.total}` : group ? "Group cart is empty" : "Cart is empty"}</button>
       </main>
       <aside className={`cart ${cartOpen ? "open" : ""}`} aria-label="Cart">
-        <CartPanel cart={cart} busy={busy} onQuantity={setQuantity} onCheckout={() => send({ kind: "checkout" }, "Check out my cart")} onMenu={(id) => setMenus(id ? { kind: "menu", id } : { kind: "rack" })} />
-        <GroupPanel hasItems={count > 0} orders={orders + parties} onCart={(c) => changeCart(toSnake(c) as Cart)} onGroup={setGroup} />
-        {messages.length > 0 && <button className="link" disabled={busy} onClick={() => setPartyOpen(true)}>Plan food for a group</button>}
+        <GroupPanel group={group} orders={orders} onOpen={() => setGroupOpen(true)} onCart={friendsCart} onGroup={setGroup} />
+        <CartPanel cart={cart} group={group} onTakeOut={takeOut} busy={off} onQuantity={setQuantity} onCheckout={() => send({ kind: "checkout" }, "Check out my cart")} onMenu={(id) => setMenus(id ? { kind: "menu", id } : { kind: "rack" })} />
+        {messages.length > 0 && <button className="link" disabled={busy} onClick={() => setPartyOpen(true)}>Let Genie choose for a group</button>}
       </aside>
       {bill && <Bill group={group} key={bill.preview.confirmation_id} preview={bill.preview} stage={bill.stage} onClose={() => setBill(null)} onConfirm={() => send({ kind: "confirm", confirmationId: bill.preview.confirmation_id }, "Yes, place the order")} />}
       {calling && <Call onSay={(text) => say(text, "call")} onEnd={() => { setCalling(false); box.current?.focus(); }} />}
       {partyOpen && <Party me={{ name: "You", diet: profile.diet, allergens: profile.allergens }} onClose={() => setPartyOpen(false)} onUsed={useParty} />}
-      {menus && <Menus view={menus} cart={cart} busy={busy} onView={setMenus} onCart={changeCart} onCheckout={() => send({ kind: "checkout" }, "Check out my cart")} />}
+      {groupOpen && <GroupDialog me={{ name: "You", diet: profile.diet, allergens: profile.allergens }} group={group} onGroup={setGroup} onClose={() => setGroupOpen(false)} onMenus={() => { setGroupOpen(false); setMenus({ kind: "rack" }); }} />}
+      {menus && <Menus view={menus} cart={cart} busy={busy} mixed={group !== null} onView={setMenus} onCart={changeCart} onCheckout={() => send({ kind: "checkout" }, "Check out my cart")} />}
     </div>
   );
 }
@@ -275,28 +273,19 @@ function Reply({ rules, message: m, live, latest, busy, pendingId, billOpen, onB
         if (e.type === "suggestions" && latest && !busy) return <div className="chips" key={i}>{e.items.map((s) => <button className="chip" key={s} onClick={() => onSay(s)}>{s}</button>)}</div>;
         return null;
       })}
-      {latest && !busy && nextSteps(m.text, m.events).length > 0 && <div className="chips next">{nextSteps(m.text, m.events).map((s) => <button className="chip" key={s} onClick={() => onSay(s)}>{s.replace(/^Show me (?:(.*) ones|(some.*))$/, (_, a, b) => { const t: string = a ?? b; return t[0]!.toUpperCase() + t.slice(1); })}</button>)}</div>}
+      {latest && !busy && nextSteps(m.text, m.events).length > 0 && <div className="chips next">{nextSteps(m.text, m.events).map((s) => <button className="chip" key={s} onClick={() => onSay(s)}>{chipLabel(s)}</button>)}</div>}
       </div>
     </div>
   );
 }
 
-function Trace({ tools, live }: { tools: ToolEvent[]; live: boolean }) {
-  const current = tools.at(-1)!;
-  return (
-    <details className="trace">
-      <summary>{live && current.status === "running" ? `${current.label}…` : `${tools.length} step${tools.length > 1 ? "s" : ""}`}</summary>
-      <ol>{tools.map((t) => (
-        <li key={t.id} className={t.status}><span>{t.label}</span>{t.result && <span className="muted">{t.result}</span>}<code>{t.name}{t.ms !== undefined && `, ${t.ms} ms`}</code></li>))}</ol>
-    </details>
-  );
-}
-
 function PreviewCard({ preview: p, active, billOpen, onOpen, onConfirm }: { preview: Preview; active: boolean; billOpen: boolean; onOpen: () => void; onConfirm: () => void }) {
+  const places = byPlace(p);
   return (
     <section className={`ticket bill ${active ? "" : "stale"}`} aria-label="Order summary">
-      <div className="ticket-head"><b>{p.restaurant?.name}</b><span>{p.eta_minutes} min</span></div>
-      {p.items.map((i) => <div className="ticket-line" key={i.dish_id}><span>{i.quantity} × {i.name}</span><span>₹{i.line_total}</span></div>)}
+      <div className="ticket-head"><b>{listOf(places.map((r) => r.name))}</b><span>{p.eta_minutes} min</span></div>
+      {places.map((r) => <Fragment key={r.id}>{places.length > 1 && <b className="ticket-place">{r.name}</b>}
+        {r.items.map((i) => <div className="ticket-line" key={i.dish_id}><span>{i.quantity} × {i.name}</span><span>₹{i.line_total}</span></div>)}</Fragment>)}
       {p.warnings.map((w) => <p className="warn" key={w}>{w}</p>)}
       <div className="ticket-total"><span>Deliver to {p.delivery_address}</span><b>₹{p.total}</b></div>
       {active && !billOpen && <><button className="button wide" onClick={onConfirm}>Place order for ₹{p.total}</button><button className="link" onClick={onOpen}>Open the bill</button></>}

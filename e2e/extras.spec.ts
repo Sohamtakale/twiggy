@@ -18,8 +18,10 @@ test("a party plan becomes one order with everyone's share", async ({ page }, in
   await page.getByRole("button", { name: "Try as a guest" }).click();
   await page.getByText("Everything", { exact: true }).click();
   await page.getByLabel("Delivery address").fill("12 MG Road, near the metro");
+  // Scripts arrive late, as on a slow phone: a tap before that must not be lost.
+  await page.route("**/_next/static/**/*.js", async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
   await page.getByRole("button", { name: "Start ordering" }).click();
-  await page.getByRole("button", { name: /Feeding a group/ }).click();
+  await page.getByRole("button", { name: /Let Genie choose for all/ }).click();
   const party = page.getByRole("dialog");
   await party.getByLabel("Name of guest 1").fill("Asha");
   await party.getByLabel("Diet of Asha").selectOption("jain");

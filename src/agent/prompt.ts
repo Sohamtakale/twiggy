@@ -1,3 +1,4 @@
+import { byPlace, listOf } from "../lib/cart";
 import type { Preferences } from "../domain/profile";
 import type { Cart, SearchResult, ThreadState } from "./types";
 
@@ -26,6 +27,22 @@ Limits
 Style
 - Reply in the language given under Context. One to three short sentences, no lists, no markdown, no ids. Prices as ₹120.`;
 
+/** Added for a friend in a group order. No names: people type those themselves. */
+export const GUEST_PROMPT = `
+
+Group order
+- This user is a guest adding dishes to a group order. Only the host can place it, and you cannot. The app tells the user their share.
+- They can add dishes from any restaurant, whatever the others chose.
+- The cart under Context holds only this user's own dishes. You cannot see or change anyone else's.
+- Never use replace_cart. To swap a dish, add the new one and set the old one to quantity 0.`;
+
+/** Added for the host while their group is open. */
+export const HOST_PROMPT = `
+
+Group order
+- This user is hosting a group order. The cart holds everyone's dishes and may mix restaurants, so add what they ask for from any restaurant.
+- Never use replace_cart, and never remove or change a dish the user did not mention: it may be a friend's.`;
+
 /** Everything the model needs to know about this turn. Contains no address: free tiers may store prompts. */
 export function contextBlock(p: Preferences, cart: Cart, state: ThreadState, message: string, moment?: string): string {
   const lines = [
@@ -40,7 +57,7 @@ export function contextBlock(p: Preferences, cart: Cart, state: ThreadState, mes
   ].filter(Boolean);
   if (stated.length) lines.push(`Asked for in this chat: ${stated.join("; ")}.`);
   lines.push(cart.items.length
-    ? `Cart from ${cart.restaurant?.name}: ${cart.items.map((i) => `${i.quantity} x ${i.name} [${i.dish_id}] ₹${i.unit_price}`).join("; ")}. Total ₹${cart.total}.`
+    ? `${byPlace(cart).map((r) => `Cart from ${r.name}: ${r.items.map((i) => `${i.quantity} x ${i.name} [${i.dish_id}] ₹${i.unit_price}`).join("; ")}.`).join(" ")} Total ₹${cart.total}.`
     : "Cart: empty.");
   if (state.shown.length) lines.push(`Dishes shown last: ${state.shown.map((d, i) => `${i + 1}. ${d.name} [${d.id}] ₹${d.price} at ${d.restaurant}`).join("; ")}.`);
   if (p.usuals.length) lines.push(`Usual orders: ${p.usuals.map((u) => `${u.name} [${u.dishId}] from ${u.restaurantName} (${u.timesOrdered} times)`).join("; ")}.`);
@@ -63,5 +80,5 @@ export function compactSearch(r: SearchResult): string {
 
 export function compactCart(c: Cart): string {
   return c.items.length === 0 ? "Cart is empty."
-    : `Cart: ${c.items.map((i) => `${i.quantity} x ${i.name} [${i.dish_id}]`).join(", ")} from ${c.restaurant?.name}. Total ₹${c.total}, ${c.eta_minutes} min.${c.warnings.length ? ` ${c.warnings.join(" ")}` : ""}`;
+    : `Cart: ${c.items.map((i) => `${i.quantity} x ${i.name} [${i.dish_id}]`).join(", ")} from ${listOf(byPlace(c).map((r) => r.name))}. Total ₹${c.total}, ${c.eta_minutes} min.${c.warnings.length ? ` ${c.warnings.join(" ")}` : ""}`;
 }

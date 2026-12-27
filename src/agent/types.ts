@@ -1,11 +1,12 @@
 import type { z } from "zod";
 import type { Diet } from "../domain/constraints";
 import type { Lang } from "./phrases";
-import type { cartOutput, orderOutput, partyPlanOutput, previewOutput, searchOutput } from "../mcp/schemas";
+import type { cartOutput, orderOutput, partyPlanOutput, placedOutput, previewOutput, searchOutput } from "../mcp/schemas";
 
 export type Cart = z.infer<typeof cartOutput>;
 export type Preview = z.infer<typeof previewOutput>;
 export type OrderInfo = z.infer<typeof orderOutput>;
+export type PlacedInfo = z.infer<typeof placedOutput>;
 export type PartyInfo = z.infer<typeof partyPlanOutput>;
 export type SearchResult = z.infer<typeof searchOutput>;
 
@@ -27,6 +28,8 @@ export type ThreadState = {
   /** Waiting for a yes. `turn` is when the user was shown it: only the very next message can accept it. */
   pending: { confirmationId: string; total: number; turn: number; secondStep: boolean } | null;
   activeOrderId: string | null;
+  /** The other orders placed with the same yes, when a group ordered from several restaurants. */
+  alsoActive?: string[];
   justAsked: boolean;
   /** An edit offered in the last reply, which a plain yes accepts. */
   offer?: string;

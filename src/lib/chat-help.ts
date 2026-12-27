@@ -19,6 +19,9 @@ export function nextSteps(text: string, events: GenieEvent[]): string[] {
   return text.trim() ? ["Show me some options", "You choose for me"] : [];
 }
 
+/** "Show me cheaper ones" is what gets sent. "Cheaper" is enough on the button. */
+export const chipLabel = (s: string) => s.replace(/^Show me (?:(.*) ones|(some.*))$/, (_, a, b) => { const t: string = a ?? b; return t[0]!.toUpperCase() + t.slice(1); });
+
 /** Example messages for the empty box, none of which break the user's own diet. */
 export const examplesFor = (diet: string) => [
   diet === "nonveg" ? "Chicken biryani for two" : diet === "eggetarian" ? "Egg biryani for two" : diet === "jain" ? "Jain lunch under ₹300" : "Paneer biryani for two",

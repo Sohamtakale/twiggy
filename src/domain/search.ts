@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { dish, restaurant } from "../db/schema";
-import { tighten, violations, type Diet } from "./constraints";
+import { tighten, violations, type Constraints, type Diet } from "./constraints";
 import { DomainError } from "./errors";
 import { travelMinutes } from "./geo";
 import { requireProfile } from "./profile";
@@ -56,10 +56,11 @@ export const baseName = (name: string) => name.replace(/\s*\([^)]*\)/g, "").trim
 /**
  * Finds dishes this user can actually order, grouped by restaurant. Diet and
  * allergens always apply, so unsafe dishes are counted but never returned.
+ * `eater` is a friend in this user's group order: same address, but their own diet and allergens.
  */
-export async function searchRestaurants(db: Db, userId: string, input: SearchInput) {
+export async function searchRestaurants(db: Db, userId: string, input: SearchInput, eater?: Constraints) {
   const p = await requireProfile(db, userId);
-  const limits = tighten(p, { diet: input.diet ?? (input.vegOnly ? "veg" : undefined), allergens: input.excludeAllergens });
+  const limits = tighten(eater ?? p, { diet: input.diet ?? (input.vegOnly ? "veg" : undefined), allergens: input.excludeAllergens });
   const rows = await db.select({ dish, restaurant }).from(dish)
     .innerJoin(restaurant, eq(dish.restaurantId, restaurant.id))
     .where(and(eq(restaurant.city, p.city), input.includeClosed ? undefined : eq(restaurant.isOpen, true)));
@@ -149,8 +150,8 @@ export async function searchRestaurants(db: Db, userId: string, input: SearchInp
   }
 }
 
-/** The whole menu. Dishes the user cannot have are listed with the reason. */
-export async function getMenu(db: Db, userId: string, restaurantId: string) {
+/** The whole menu. Dishes the user, or the friend they are hosting, cannot have are listed with the reason. */
+export async function getMenu(db: Db, userId: string, restaurantId: string, eater?: Constraints) {
   const p = await requireProfile(db, userId);
   const [r] = await db.select().from(restaurant).where(eq(restaurant.id, restaurantId));
   if (!r) {
@@ -162,7 +163,7 @@ export async function getMenu(db: Db, userId: string, restaurantId: string) {
   return {
     restaurant: publicRestaurant(r),
     dishes: dishes.map((d) => {
-      const blocked = violations(d, p).map((v) => v.message);
+      const blocked = violations(d, eater ?? p).map((v) => v.message);
       if (!r.isOpen) blocked.push("Restaurant is closed");
       if (r.city !== p.city) blocked.push(`Restaurant does not deliver to ${p.city}`);
       return { ...publicDish(d, travel), orderable: blocked.length === 0, blockedReasons: blocked };

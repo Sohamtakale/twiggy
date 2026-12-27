@@ -1,30 +1,37 @@
 /** Stores conversations and runs turns for signed-in users. */
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, exists, not } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { chatMessage, chatThread, llmUsage } from "../db/schema";
+import { chatMessage, chatThread, groupMember, llmUsage } from "../db/schema";
 import { DomainError } from "../domain/errors";
 import { currentMoment } from "../domain/moment";
+import type { Guest } from "../mcp/group-server";
 import { runTurn } from "./harness";
 import type { Candidate } from "./models";
 import { newState, type GenieEvent, type ThreadState, type ToolEvent, type TurnInput } from "./types";
 
-async function ownThread(db: Db, userId: string, threadId: string) {
-  const [row] = await db.select().from(chatThread).where(and(eq(chatThread.id, threadId), eq(chatThread.userId, userId)));
+/** A friend's chat in a group order is kept under the host, with the friend's id. It is private: the host's own chats never include it. */
+const friendsChat = (db: Db) => exists(db.select({ id: groupMember.id }).from(groupMember).where(eq(groupMember.id, chatThread.id)));
+
+async function ownThread(db: Db, userId: string, threadId: string, isGuest = false) {
+  const [row] = await db.select().from(chatThread).where(and(eq(chatThread.id, threadId), eq(chatThread.userId, userId), isGuest ? friendsChat(db) : not(friendsChat(db))));
   if (!row) throw new DomainError("INVALID_INPUT", "That chat does not exist.", "Start a new chat.");
   return row;
 }
 
 export async function latestThread(db: Db, userId: string) {
-  const [thread] = await db.select().from(chatThread).where(eq(chatThread.userId, userId)).orderBy(desc(chatThread.updatedAt)).limit(1);
+  const [thread] = await db.select().from(chatThread).where(and(eq(chatThread.userId, userId), not(friendsChat(db)))).orderBy(desc(chatThread.updatedAt)).limit(1);
   if (!thread) return null;
-  const messages = await db.select().from(chatMessage).where(eq(chatMessage.threadId, thread.id))
-    .orderBy(asc(chatMessage.turn), asc(chatMessage.createdAt));
   const state = thread.state as ThreadState;
   return {
     threadId: thread.id, pendingConfirmationId: state.pending?.confirmationId ?? null,
-    messages: messages.map((m) => ({ id: m.id, role: m.role, text: m.text, events: m.events as GenieEvent[] })),
+    messages: await messagesOf(db, thread.id),
   };
+}
+
+export async function messagesOf(db: Db, threadId: string) {
+  const messages = await db.select().from(chatMessage).where(eq(chatMessage.threadId, threadId)).orderBy(asc(chatMessage.turn), asc(chatMessage.createdAt));
+  return messages.map((m) => ({ id: m.id, role: m.role, text: m.text, events: m.events as GenieEvent[] }));
 }
 
 export async function createThread(db: Db, userId: string): Promise<string> {
@@ -43,8 +50,8 @@ function toStore(events: GenieEvent[]): GenieEvent[] {
 const BUTTON_TEXT = { confirm: "Yes, place the order", add: "Add this one", checkout: "Check out my cart" };
 const shownText = (input: TurnInput) => (input.kind === "message" ? input.text : BUTTON_TEXT[input.kind]);
 
-export async function sendMessage(db: Db, userId: string, threadId: string, input: TurnInput, onEvent: (e: GenieEvent) => void, options: { signal?: AbortSignal; chain?: Candidate[] } = {}) {
-  const thread = await ownThread(db, userId, threadId);
+export async function sendMessage(db: Db, userId: string, threadId: string, input: TurnInput, onEvent: (e: GenieEvent) => void, options: { signal?: AbortSignal; chain?: Candidate[]; guest?: Guest } = {}) {
+  const thread = await ownThread(db, userId, threadId, options.guest !== undefined);
   const recent = await db.select({ role: chatMessage.role, text: chatMessage.text }).from(chatMessage)
     .where(eq(chatMessage.threadId, threadId)).orderBy(desc(chatMessage.turn), desc(chatMessage.createdAt)).limit(6);
   const events: GenieEvent[] = [];

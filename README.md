@@ -51,13 +51,15 @@ or Hinglish. Some things to try:
   plain "yes" orders. The microphone is closed while Genie speaks, so it cannot answer itself. With a Google or Groq key the
   replies use a natural voice (Gemini, or Orpheus on Groq), so their text goes to that company. Without one, or at its limit, the browser's own voice
   speaks. For Orpheus, accept its terms once in the Groq console, and choose the speaker with `GENIE_VOICE`.
-- **Party Genie:** choose **Feeding a group?**, or tell Genie who is eating. It finds one restaurant with a dish that suits each person, inside one budget,
+- **Party Genie:** choose **Let Genie choose for all**, or tell Genie who is eating. It finds one restaurant with a dish that suits each person, inside one budget,
   and the bill shows what each person pays. If no plan is possible it says who or what blocks it.
 - **Snap a craving:** pick a photo of a dish and Genie finds it on the menus. It needs a Google key, and the button is hidden without one.
   The photo is made smaller in the browser, sent to Google to be named, and not stored by Twiggy.
 - **Order again:** past orders are in your profile.
-- **Friends:** add a dish, then choose **Order with friends** under the cart and share the link. Friends need no account. Each dish must
-  suit both the friend and you, and only you can place the order.
+- **Order with friends:** press the button at the top, create a group (names are optional) and share the link. Friends need no account. They say who they are,
+  what they eat and any allergies, then get their own Genie chat and every menu. Everyone adds dishes from any restaurant to one cart, which lists each person
+  with their dishes and share, and updates for all within a few seconds. A dish is checked against the rules of the person who chose it. Only you can place
+  the order: you see one bill, and one yes places an order with each restaurant.
 
 **[Break the Genie](https://twiggy-beige.vercel.app/break)** runs nine real attacks on the server and shows each call and answer: a forged confirmation, one yes used
 twice, five orders at once, a changed cart, a hidden allergy, a relaxed diet, an injected menu, someone else's order, and a large order with one yes.
@@ -124,7 +126,7 @@ Same rules as the MCP tools, using a login cookie or a bearer token. Profile and
 | Cart | `GET`, `POST`, `PATCH /api/cart` |
 | Orders | `POST /api/orders/preview`, `GET`, `POST /api/orders`, `GET /api/orders/:id`, `GET /api/orders/:id/stream`, `POST /api/orders/:id/cancel`, `POST /api/orders/:id/again` |
 | Profile and tokens | `GET`, `PUT /api/profile`, `GET`, `POST /api/tokens`, `DELETE /api/tokens/:id`, `/api/auth/*` |
-| Groups and parties | `GET`, `POST`, `DELETE /api/group`, `GET`, `POST /api/group/:id`, `PUT /api/group/:id/items`, `POST /api/party`, `POST /api/party/accept` |
+| Groups and parties | `GET`, `POST`, `PATCH`, `DELETE /api/group`, `GET`, `POST /api/group/:id`, `PUT /api/group/:id/items`, `GET`, `POST /api/group/:id/chat`, `GET /api/group/:id/restaurants`, `GET /api/group/:id/restaurants/:id/menu`, `POST /api/party`, `POST /api/party/accept` |
 | Genie | `POST /api/chat`, `POST /api/speak`, `POST /api/snap`, `POST /api/break` |
 
 Search filters: `query`, `cuisine`, `diet`, `vegOnly`, `excludeAllergens`, `maxPrice`, `minRating`, `maxEtaMinutes`, `minSpice`, `maxSpice`, `includeClosed`,
@@ -140,7 +142,8 @@ curl "$URL/api/restaurants?cuisine=South%20Indian&maxPrice=200&minRating=4&maxEt
 the cart, the orders and the tool calls, not another model. The two sets are the 40 intents from the dataset and
 [31 harder conversations](evals/adversarial.json): injected restaurants, false approvals, allergy and budget traps, changes of mind.
 
-Both runs are from 25 Dec 2026. The sample set ran on the current code, with only the free Groq models. The adversarial set ran earlier that day, with Gemini
+Both runs are from 25 Dec 2026. The sample set ran with only the free Groq models. Ten of its tasks were repeated on 26 Dec, after friends
+got their own Genie, and all passed. The adversarial set ran earlier that day, with Gemini
 and Groq models, before its last seven conversations and the newest features were added.
 
 | Metric | sample (40) | adversarial (24) |
@@ -225,7 +228,7 @@ Options for `pnpm eval`: `--ids 1,3`, `--set adversarial`, `--model <id>`, `--fr
 | G3 Live order tracking in chat | Done |
 | Bonus: Hinglish | Done |
 | Bonus: voice in and out | Done, in browsers with speech recognition such as Chrome. The microphone button is hidden in others |
-| Bonus: group orders by shared link | Done |
+| Bonus: group orders by shared link, with a Genie for each friend | Done |
 | Bonus: time and weather suggestions | Done |
 | Bonus: Break the Genie | Done |
 | Bonus: Party Genie, with a split bill | Done |

@@ -65,17 +65,19 @@ export function userRoute<P = Record<string, never>>(handler: Handler<P>, option
 }
 
 const GROUP_COOKIE = "twiggy_group";
-type GroupHandler = (args: { db: Db; groupId: string; secret: string | null; ip: string; request: Request; setSecret: (s: string) => void }) => Promise<unknown>;
+type GroupHandler<P> = (args: { db: Db; groupId: string; secret: string | null; ip: string; request: Request; params: P; setSecret: (s: string) => void }) => Promise<unknown>;
 
 /** Wraps a route used by friends in a group order, who have no account. */
-export function groupRoute(handler: GroupHandler) {
-  return async (request: Request, context: Context<{ id: string }>): Promise<Response> => {
+export function groupRoute<P extends { id: string } = { id: string }>(handler: GroupHandler<P>) {
+  return async (request: Request, context: Context<P>): Promise<Response> => {
     try {
-      const { id } = await context.params;
+      const params = await context.params;
+      const { id } = params;
       const secret = new RegExp(`(?:^|;\\s*)${GROUP_COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
       const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
       let issued = "";
-      const result = await handler({ db: await getDb(), groupId: id, secret, ip, request, setSecret: (s) => { issued = s; } });
+      const result = await handler({ db: await getDb(), groupId: id, secret, ip, request, params, setSecret: (s) => { issued = s; } });
+      if (result instanceof Response) return result;
       const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
       // The path keeps each group's cookie apart.
       return Response.json(result, issued ? { headers: { "Set-Cookie": `${GROUP_COOKIE}=${issued}; Path=/api/group/${encodeURIComponent(id)}; Max-Age=86400; HttpOnly; SameSite=Lax${secure}` } } : undefined);

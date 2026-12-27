@@ -2,16 +2,16 @@
  * Plans one order that feeds a group: a single restaurant, a dish for each person that suits them, inside one
  * budget. Plain search over real dishes, so the same people always get the same plan and nothing is guessed.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { cart, cartItem, dish, groupCart, groupItem, groupMember, restaurant } from "../db/schema";
-import { addToCart, loadCart, lockCart, type CartView } from "./cart";
+import { dish, groupCart, groupItem, groupMember, restaurant } from "../db/schema";
+import { addToCart, emptyCart, loadCart, lockCart, type CartView } from "./cart";
 import { DIETS, normalizeAllergens, tighten, violations } from "./constraints";
 import { DomainError } from "./errors";
 import { etaMinutes } from "./geo";
-import { openGroup } from "./group";
+import { openGroup, unclaimed } from "./group";
 import { requireProfile } from "./profile";
 import { baseName } from "./search";
 
@@ -107,8 +107,7 @@ export async function acceptParty(db: Db, userId: string, input: PartyInput, rep
     await lockCart(tx, userId);
     if ((await loadCart(tx, userId)).rows.length > 0) {
       if (!replaceCart) throw new DomainError("CART_RESTAURANT_CONFLICT", "The cart already has dishes in it.", "Ask the user whether to replace the cart, then retry with replaceCart true.");
-      await tx.delete(cartItem).where(eq(cartItem.userId, userId));
-      await tx.update(cart).set({ restaurantId: null }).where(eq(cart.userId, userId));
+      await emptyCart(tx, userId);
     }
     const plan = await planParty(tx, userId, input);
     if (!plan.possible) throw new DomainError("INVALID_INPUT", plan.problem!, "Raise the budget or change who is coming.");
@@ -121,8 +120,8 @@ export async function acceptParty(db: Db, userId: string, input: PartyInput, rep
     for (const [i, x] of plan.people.entries()) {
       if (isHost(x.name)) continue; // the host pays what is left
       const memberId = randomUUID();
-      // Nobody holds this secret, so only the host can change these dishes.
-      await tx.insert(groupMember).values({ id: memberId, groupId, secretHash: randomBytes(32).toString("hex"), name: x.name, diet: input.people[i]!.diet, allergens: input.people[i]!.allergens });
+      // Only the host can change these dishes, until the friend opens the link and takes their seat.
+      await tx.insert(groupMember).values({ id: memberId, groupId, secretHash: unclaimed(), name: x.name, diet: input.people[i]!.diet, allergens: input.people[i]!.allergens });
       await tx.insert(groupItem).values({ memberId, dishId: x.dishId, quantity: 1 });
     }
     return { plan, cart: view! };

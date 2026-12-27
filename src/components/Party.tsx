@@ -5,11 +5,10 @@ import type { CartView } from "@/domain/cart";
 import type { PartyPlan } from "@/domain/party";
 import { toSnake } from "@/lib/case";
 import { api, codeOf, messageOf } from "@/lib/client";
-import { ALLERGEN_NAMES, DIET_NAMES } from "@/lib/diets";
 import type { Group } from "./GroupPanel";
+import { GuestRows, type Guest } from "./GuestRows";
 import { Photo } from "./Photo";
 
-export type Guest = { name: string; diet: string; allergens: string[] };
 type PartyAsk = { people: Guest[]; maxTotal: number | null };
 type Accepted = (cart: CartView, group: Group) => void;
 
@@ -55,7 +54,6 @@ export function Party({ me, onClose, onUsed }: { me: Guest; onClose: () => void;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { const d = box.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
-  const change = (i: number, next: Partial<Guest>) => setPeople(people.map((p, n) => (n === i ? { ...p, ...next } : p)));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -73,15 +71,8 @@ export function Party({ me, onClose, onUsed }: { me: Guest; onClose: () => void;
           <p className="muted">Every plate suits the person it is for, and your own food rules too. The bill will show what each person owes.</p>
           <div className="row"><UsePlan ask={plan.ask} onUsed={onUsed} /><button className="link" onClick={() => setPlan(null)}>Change the guests</button></div>
         </> : <form className="party-form" onSubmit={submit}>
-          <p>Tell Genie what each person can eat. It finds one restaurant that is safe for everybody.</p>
-          <ul>{people.map((p, i) => (
-            <li key={i}>
-              {i === 0 ? <b>You</b> : <input aria-label={`Name of guest ${i}`} placeholder={`Friend ${i}`} maxLength={30} value={p.name} onChange={(e) => change(i, { name: e.target.value })} />}
-              <select aria-label={`Diet of ${p.name || `guest ${i}`}`} value={p.diet} disabled={i === 0} onChange={(e) => change(i, { diet: e.target.value })}>{DIET_NAMES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>
-              <details><summary>{p.allergens.length ? `No ${p.allergens.map((a) => a.replace("_", " ")).join(", ")}` : "No allergies"}</summary>
-                {i === 0 ? <small>These come from your profile.</small> : <div className="chips">{ALLERGEN_NAMES.map(([v, name]) => <label className="chip" key={v}><input type="checkbox" checked={p.allergens.includes(v)} onChange={(e) => change(i, { allergens: e.target.checked ? [...p.allergens, v] : p.allergens.filter((a) => a !== v) })} />{name}</label>)}</div>}</details>
-              {i > 0 && people.length > 2 && <button type="button" className="link danger" aria-label={`Remove ${p.name || `guest ${i}`}`} onClick={() => setPeople(people.filter((_, n) => n !== i))}>Remove</button>}
-            </li>))}</ul>
+          <p>Tell Genie what each person can eat. It finds one restaurant that is safe for everybody and picks a dish for each of you.</p>
+          <GuestRows people={people} min={2} onChange={setPeople} />
           <div className="row"><button type="button" className="button quiet small" disabled={people.length >= 15} onClick={() => setPeople([...people, { name: "", diet: "nonveg", allergens: [] }])}>Add a person</button>
             <label className="party-budget">Budget for everyone, ₹<input type="number" min={1} max={100000} value={budget} placeholder="No limit" onChange={(e) => setBudget(e.target.value)} /></label></div>
           {plan && <p className="warn" role="alert">{plan.info.problem}</p>}
